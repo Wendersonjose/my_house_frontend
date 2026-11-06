@@ -191,13 +191,47 @@ com um usuário vinculado e o passo 6 com um usuário sem vínculo.
 
 | # | Bloqueio | Evidência | Impacto |
 | --- | --- | --- | --- |
-| 1 | Não existe endpoint de descoberta das famílias do usuário | Nenhum controller expõe famílias ou membros, apenas `/familias/{familiaId}/…` | O frontend depende de `APP_DEV_FAMILY_ID`, aceito só em dev ou ambiente isolado. Produção bloqueada |
+| 1 | Não existe endpoint de descoberta das famílias do usuário | Reconfirmado em 06/11/2026 em `bd83d09` (`feature/modulo-financas-casal`, igual à `main` do backend): nenhum controller expõe famílias ou membros, apenas `/familias/{familiaId}/…` | O frontend depende de `APP_DEV_FAMILY_ID`, aceito só em dev ou ambiente isolado. Em produção o painel mostra "Família não configurada" (ver proposta abaixo) |
 | 2 | `/imoveis` sem escopo por família | `ImovelService` usa `repository.findAll()` (linha 33) e `findById` (linha 37) | Etapa 4 com dados reais bloqueada. O frontend não chama `/imoveis` |
 | 3 | Sem configuração CORS | `SecurityConfig` não define `.cors(...)` | Upload direto do navegador (etapa 5, 10 MB > 4,5 MB da Vercel Function) indisponível |
 | 4 | Documentos: listagem, detalhe, edição e exclusão existem só como alterações locais não enviadas, junto com a V7 | `git status` do backend. O remoto `b5a7abf` tem apenas `POST` multipart, e o DTO não traz URL de download | Etapa 5 aguarda push e homologação |
 | 5 | Sem dados de membros para exibir autoria (`nome_exibicao`) | Nenhum endpoint de membros | Etapa 3 mostrará autoria apenas quando houver contrato |
 | 6 | 401 e 403 sem corpo, e 400 de conversão sem `mensagem` | `include-message=never`. `TratadorDeErros` cobre só validação e imóvel | Não bloqueia: o frontend já trata respostas sem corpo |
 | 7 | BigDecimal serializado como número JSON | `DadosResumoCompetencia` usa `BigDecimal` com o Jackson padrão | Não bloqueia: o frontend preserva o texto-fonte. Serializar como string tornaria o contrato mais robusto |
+
+### Proposta de contrato: descoberta de famílias (NÃO implementada)
+
+> Proposta para o backend. Não existe no Spring e o frontend **não** a consome. O frontend só será integrado
+> depois que o contrato real for publicado e confirmado.
+
+O que o código atual mostra:
+
+- `fin_membro.usuario_id` guarda o `sub` (UUID) do JWT do Supabase, sem FK para `auth.users` (comentário em `V4`).
+- `UsuarioAutenticado.obterUsuarioId()` lê o `sub` do `JwtAuthenticationToken` validado.
+- `MembroFamiliaRepository.existeVinculoAtivo` filtra por `ativo = TRUE`. Existe o índice `idx_fin_membro_usuario` (`WHERE ativo = true`).
+- Nenhuma migration nova é necessária: as tabelas `fin_familia` e `fin_membro` já bastam.
+
+Contrato sugerido:
+
+```
+GET /familias/minhas
+Authorization: Bearer <JWT>          (usuário vem só do sub validado; sem parâmetro de usuário)
+→ 200 [ { "id": "<uuid>", "nome": "<fin_familia.nome>", "papel": "ADMIN" | "MEMBRO" } ]
+       somente vínculos com ativo = TRUE, ordenados por nome
+→ 200 []                             usuário autenticado sem vínculo (não cria família)
+→ 401 sem corpo                      JWT ausente ou inválido
+```
+
+Camadas sugeridas: `FamiliaController` → `FamiliaService` (usa `UsuarioAutenticado`) → consulta em
+`MembroFamiliaRepository` com `JOIN fin_familia`, devolvendo um record `DadosFamiliaMembro`. Testes: sem JWT,
+JWT inválido, sem vínculo, uma família, várias famílias, vínculo inativo e famílias de terceiros ausentes.
+
+Comportamento planejado no frontend, quando o contrato existir:
+
+- Lista vazia: mostrar "sem família vinculada".
+- Uma família: selecionar automaticamente.
+- Várias famílias: mostrar um seletor.
+- O resumo continua chamando `/familias/{id}/financas/resumo`, e o Spring continua validando o vínculo em cada requisição.
 
 ## Licença
 

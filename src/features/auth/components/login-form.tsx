@@ -10,6 +10,8 @@ import { Label } from "@/components/ui/label";
 import { entrar } from "@/features/auth/actions";
 import { initialLoginState } from "@/features/auth/types";
 
+import { PasswordInput } from "./password-input";
+
 export function LoginForm({ next }: { next: string }) {
   const [state, formAction, pending] = useActionState(entrar, initialLoginState);
   const emailError = state.fieldErrors.email;
@@ -52,10 +54,9 @@ export function LoginForm({ next }: { next: string }) {
 
       <div className="grid gap-2">
         <Label htmlFor="senha">Senha</Label>
-        <Input
+        <PasswordInput
           id="senha"
           name="senha"
-          type="password"
           autoComplete="current-password"
           required
           aria-invalid={senhaError ? true : undefined}

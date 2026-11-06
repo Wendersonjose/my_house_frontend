@@ -4,7 +4,9 @@ Aplicativo privado para acompanhar a compra de um imóvel, sua documentação e 
 Cada pessoa entra com a própria conta; membros ativos da mesma família consultam a visão compartilhada, e o Spring
 decide autoria e acesso.
 
-> **Etapa 1 — fundação, login e resumo mensal.** Lançamentos, contas, imóveis e documentos entram nas próximas etapas.
+> **Situação:** login, resumo mensal e **Entrega A** (fundação dos módulos) concluídos. Imóveis, finanças, pagamentos e
+> documentos já têm páginas com a situação de cada recurso. As telas de dados entram nas Entregas B a E. Veja
+> [Auditoria de contratos](#auditoria-de-contratos-06112026) e [Progresso](#progresso-das-entregas).
 
 ## Stack
 
@@ -66,7 +68,7 @@ Abra `http://localhost:3000`. Sem sessão, qualquer rota privada leva a `/login`
 | `APP_ISOLATED_ENVIRONMENT` | somente servidor | `true` apenas em ambiente explicitamente isolado, por exemplo `next start` local |
 
 Sem configuração, a interface mostra um estado explícito ("Autenticação não configurada", "API não configurada",
-"Família não configurada") e não exibe dados.
+"Família ainda não identificada") e não exibe dados.
 
 ### Scripts
 
@@ -79,7 +81,57 @@ Sem configuração, a interface mostra um estado explícito ("Autenticação nã
 | `npm test` | Vitest (unidade e componentes, com fixtures fictícias) |
 | `npm run dev:mock` | `next dev` na porta 3100 contra **servidores simulados** (ver abaixo) |
 
-## Contrato da API
+## Auditoria de contratos (06/11/2026)
+
+Feita em modo leitura no `meu-imovel-api`:
+
+- A `main` remota (`c3e9482`) é o merge de `feature/modulo-financas-casal` (`bd83d09`), sem diferença de arquivos. A
+  branch `fix/autorizacao-imoveis-por-familia` ainda não tem commits próprios.
+- A matriz abaixo descreve o **código**. Não foi possível provar quais rotas estão publicadas no Railway: sem JWT, a
+  API responde 401 a qualquer caminho, inclusive aos inexistentes. O OpenAPI fica desligado fora do perfil `dev`, e o
+  preflight CORS também volta 401. Nenhuma requisição autenticada ou de escrita foi feita em produção.
+- Todas as rotas exigem JWT. As rotas `/familias/{familiaId}/…` verificam vínculo ativo em `fin_membro`
+  (`AutorizacaoFamiliaService`, 403 sem corpo). `/imoveis` só exige autenticação.
+
+| Módulo | Método | Endpoint real | Entrada | Saída | Autorização | Status no frontend |
+|---|---|---|---|---|---|---|
+| Resumo | GET | `/familias/{familiaId}/financas/resumo` | — | `DadosResumoCompetencia[]` | JWT + vínculo | **Integrado** (precisa de família) |
+| Categorias | GET · POST | `/familias/{familiaId}/financas/categorias` | `DadosCadastroCategoria { nome ≤100, tipo RECEITA ou DESPESA }` | `DadosDetalhamentoCategoria { id, nome, tipo, ativa }` | JWT + vínculo | Entrega C |
+| Categorias | GET · PUT · DELETE | `…/categorias/{id}` | PUT: `DadosAtualizacaoCategoria { nome }` | detalhe · DELETE = desativa (204) | JWT + vínculo | Entrega C |
+| Contas | GET · POST | `/familias/{familiaId}/financas/contas` | `DadosCadastroConta { nome, tipo, saldoInicial?, dataSaldoInicial? }` | `DadosDetalhamentoConta { id, nome, tipo, saldoInicial, dataSaldoInicial, ativa }` | JWT + vínculo | Entrega C (sem detalhe, edição ou exclusão) |
+| Lançamentos | GET | `/familias/{familiaId}/financas/lancamentos?mes=AAAA-MM&imovelId=` | — | `DadosDetalhamentoLancamento[]` | JWT + vínculo | Entrega C |
+| Lançamentos | POST · GET · PUT | `…/lancamentos` · `…/{id}` | `DadosCadastroLancamento { contaId, categoriaId, tipo, descricao ≤240, valor ≥0,01, competencia, vencimento, status, efetivadoEm?, imovelId?, observacao? }` | detalhe (com `autorUsuarioId`, `responsavelUsuarioId`, `criadoEm`, `atualizadoEm`) | JWT + vínculo; `efetivadoEm` obrigatório só em EFETIVADO | Entrega C |
+| Pagamentos | PATCH | `…/lancamentos/{id}/pagar` | `DadosPagamentoLancamento { dataPagamento }` | detalhe | JWT + vínculo; 409 se CANCELADO | Entrega E |
+| Documentos | POST (multipart) | `/familias/{familiaId}/documentos` | `arquivo`, `tipoDocumento` (`[A-Z][A-Z0-9_]{0,39}`), `descricao ≤255`, exatamente um de `imovelId` ou `lancamentoId` | `DadosDetalhamentoDocumento` | JWT + vínculo; PDF/JPG/PNG ≤10 MB, com verificação de assinatura | **Bloqueado** (payload Vercel e CORS) |
+| Documentos | GET · GET · PUT · DELETE | `…/documentos` · `…/{documentoId}` | PUT: `DadosAtualizacaoDocumento { tipoDocumento, descricao }` | metadados · DELETE lógico (204) | JWT + vínculo | Entrega E |
+| Documentos | GET | `…/documentos/{documentoId}/download` | — | bytes, `Content-Disposition: attachment`, `no-store` | JWT + vínculo | Entrega E (via servidor Next) |
+| Imóveis | GET · GET | `/imoveis` · `/imoveis/{id}` | — | `DadosDetalhamentoImovel` (id Long, dados cartoriais, valores, datas, `createdAt`/`updatedAt`) | **Somente JWT; consulta global** | **Bloqueado** para dados reais |
+| Imóveis | POST · PATCH | `/imoveis` · `/imoveis/{id}` | `DadosCadastroImovel { descricao*, valorImovel*, … }` · `DadosAtualizacaoImovel` (parcial) | detalhe · 409 em CNM ou matrícula+cartório duplicados | Somente JWT | Entrega B, sem consultas globais em produção |
+| Famílias e membros | — | inexistente | — | — | — | **Bloqueado** (em desenvolvimento no backend) |
+| Orçamentos | — | inexistente (há tabela `fin_orcamento` e view) | — | — | — | **Bloqueado** |
+| Transferências | — | inexistente (há tabela `fin_transferencia`) | — | — | — | **Bloqueado** |
+| Saldo atual de contas | — | inexistente (só `saldoInicial`) | — | — | — | **Bloqueado** |
+
+Erros: `TratadorDeErros` devolve `{ status, mensagem, erros[{campo, mensagem}] }` em validação e `{ mensagem }` em
+imóvel duplicado ou inexistente. Os `ResponseStatusException` (por exemplo, 400/404/409 em lançamentos e documentos)
+saem **sem mensagem**, por causa de `include-message=never`. O frontend trata todos esses formatos.
+
+## Progresso das entregas
+
+| Entrega | Escopo | Situação |
+|---|---|---|
+| Etapa 1 | Login, sessão, resumo mensal | Concluída |
+| Login | Mostrar/ocultar senha | Concluída (na `main`) |
+| **A** | Navegação dos seis módulos, layouts, estados de vazio, erro, carregamento e bloqueio, componentes reutilizáveis, contexto de família | **Concluída nesta branch** |
+| B | Imóveis: formulários de cadastro e edição sem consultas globais em produção | Aguardando autorização |
+| C | Categorias, contas e lançamentos (com filtros e confirmação de desativação) | Aguardando autorização |
+| D | Dashboard: gráficos e comparação entre competências com dados do resumo | Aguardando autorização |
+| E | Pagamentos (`/pagar`), agenda de vencimentos, documentos (metadados, download e exclusão lógica) | Aguardando autorização |
+
+Todas as telas com escopo de família passam por `requireFamilyScope`. Sem o endpoint de descoberta, a produção mostra
+"Família ainda não identificada" e não consulta dados.
+
+## Contrato da API (resumo mensal)
 
 Fonte: código do backend, **branch `feature/modulo-financas-casal`, commit
 `b5a7abf64032edd970a372cebae45a383d98e555`** (igual ao remoto em 05/11/2026). A cópia local tinha alterações não
@@ -122,15 +174,22 @@ src/
     login/page.tsx                 Login (Server Action), aviso de sessão expirada
     (app)/layout.tsx               Sidebar (desktop), cabeçalho, menu mobile, link "pular para o conteúdo"
     (app)/painel/page.tsx          Resumo mensal (Suspense + streaming)
+    (app)/{imoveis,financas,pagamentos,documentos}/page.tsx   Páginas de módulo (situação dos recursos)
+    (app)/configuracoes/page.tsx   Tema, conta e situação da integração
   components/
-    layout/                        Sidebar, cabeçalho, navegação
-    theme/                         Provider e alternância de tema
-    feedback/status-panel.tsx      Estados de vazio, erro e configuração
+    layout/                        Sidebar, cabeçalho, navegação (derivada do catálogo), PageHeader
+    theme/                         Provider, alternância e seletor de tema
+    feedback/                      StatusPanel, ApiErrorState, ConfigState, ConfirmDialog, Notice
+    forms/form-field.tsx           Rótulo, dica, erro e aria-* para campos
     ui/                            Componentes shadcn/ui
   features/
-    auth/                          Server Actions entrar/sair, formulário, menu do usuário
+    auth/                          Server Actions entrar/sair, formulário, menu do usuário, ação de sessão expirada
+    familia/                       requireFamilyScope (sessão → API → família) e estado de família indisponível
+    modulos/                       Catálogo de módulos e recursos (fonte única da auditoria), páginas de módulo
+    configuracoes/                 Situação da conta e da integração
     resumo/                        Cliente do endpoint, parse do contrato, seleção e componentes
   lib/
+    family/context.ts              Ponto único de resolução da família (troca para a API quando existir)
     api/spring-client.ts           fetch server-side: no-store, sem cookies, sem seguir redirect
     api/errors.ts                  400/401/403/404/409/413/5xx/rede, erros[] por campo, Problem Details
     api/json.ts                    JSON com números preservados como texto
@@ -191,10 +250,10 @@ com um usuário vinculado e o passo 6 com um usuário sem vínculo.
 
 | # | Bloqueio | Evidência | Impacto |
 | --- | --- | --- | --- |
-| 1 | Não existe endpoint de descoberta das famílias do usuário | Reconfirmado em 06/11/2026 em `bd83d09` (`feature/modulo-financas-casal`, igual à `main` do backend): nenhum controller expõe famílias ou membros, apenas `/familias/{familiaId}/…` | O frontend depende de `APP_DEV_FAMILY_ID`, aceito só em dev ou ambiente isolado. Em produção o painel mostra "Família não configurada" (ver proposta abaixo) |
+| 1 | Não existe endpoint de descoberta das famílias do usuário | Reconfirmado em 06/11/2026 em `bd83d09` (`feature/modulo-financas-casal`, igual à `main` do backend): nenhum controller expõe famílias ou membros, apenas `/familias/{familiaId}/…` | O frontend depende de `APP_DEV_FAMILY_ID`, aceito só em dev ou ambiente isolado. Em produção as telas mostram "Família ainda não identificada" (ver proposta abaixo) |
 | 2 | `/imoveis` sem escopo por família | `ImovelService` usa `repository.findAll()` (linha 33) e `findById` (linha 37) | Etapa 4 com dados reais bloqueada. O frontend não chama `/imoveis` |
 | 3 | Sem configuração CORS | `SecurityConfig` não define `.cors(...)` | Upload direto do navegador (etapa 5, 10 MB > 4,5 MB da Vercel Function) indisponível |
-| 4 | Documentos: listagem, detalhe, edição e exclusão existem só como alterações locais não enviadas, junto com a V7 | `git status` do backend. O remoto `b5a7abf` tem apenas `POST` multipart, e o DTO não traz URL de download | Etapa 5 aguarda push e homologação |
+| 4 | Documentos: envio de 10 MB | Listagem, detalhe, edição, exclusão lógica e download foram publicados em `bd83d09` (e estão na `main`). O `POST` multipart exige até 12 MB por requisição | O envio pela Vercel Function (4,5 MB) fica indisponível. O restante entra na Entrega E |
 | 5 | Sem dados de membros para exibir autoria (`nome_exibicao`) | Nenhum endpoint de membros | Etapa 3 mostrará autoria apenas quando houver contrato |
 | 6 | 401 e 403 sem corpo, e 400 de conversão sem `mensagem` | `include-message=never`. `TratadorDeErros` cobre só validação e imóvel | Não bloqueia: o frontend já trata respostas sem corpo |
 | 7 | BigDecimal serializado como número JSON | `DadosResumoCompetencia` usa `BigDecimal` com o Jackson padrão | Não bloqueia: o frontend preserva o texto-fonte. Serializar como string tornaria o contrato mais robusto |

@@ -14,7 +14,7 @@ export function Sidebar() {
         <NavLinks />
       </nav>
       <p className="mt-auto px-3 text-xs leading-relaxed text-muted-foreground">
-        Lançamentos, contas, imóveis e documentos entram nas próximas etapas.
+        Módulos marcados como &quot;Em breve&quot; ou &quot;Bloqueado&quot; mostram o que já existe na API e o que ainda falta.
       </p>
     </aside>
   );

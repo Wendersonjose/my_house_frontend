@@ -3,8 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   competenciaFromCivilDate,
   currentCompetencia,
+  formatCivilDate,
   formatCompetencia,
+  formatInstant,
   isCivilDate,
+  parseCivilDateBR,
   parseCompetencia,
   shiftCompetencia,
 } from "./dates";
@@ -45,5 +48,22 @@ describe("competências", () => {
     // 01/11/2026 01:30 UTC ainda é 31/10/2026 em São Paulo (UTC-3).
     expect(currentCompetencia(new Date("2026-11-01T01:30:00Z"))).toBe("2026-10");
     expect(currentCompetencia(new Date("2026-11-01T03:30:00Z"))).toBe("2026-11");
+  });
+});
+
+describe("formatos brasileiros", () => {
+  it("formata e lê data civil dd/mm/aaaa sem fuso", () => {
+    expect(formatCivilDate("2026-10-05")).toBe("05/10/2026");
+    expect(formatCivilDate("2026-02-30")).toBeNull();
+    expect(formatCivilDate(null)).toBeNull();
+    expect(parseCivilDateBR("05/10/2026")).toBe("2026-10-05");
+    expect(parseCivilDateBR("31/02/2026")).toBeNull();
+    expect(parseCivilDateBR("2026-10-05")).toBeNull();
+  });
+
+  it("formata timestamps de auditoria no horário de Brasília", () => {
+    expect(formatInstant("2026-11-01T01:30:00Z")).toBe("31/10/2026 22:30");
+    expect(formatInstant("2026-11-01T01:30:00")).toBeNull();
+    expect(formatInstant("lixo")).toBeNull();
   });
 });

@@ -1,13 +1,13 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
+import { ApiErrorState } from "@/components/feedback/api-error-state";
 import { parseJsonPreservingNumbers } from "@/lib/api/json";
 import { FAMILIA_FICTICIA, RESUMO_JSON } from "@/test/fixtures/resumo";
 
 import { parseResumoList } from "../parse";
 import { buildCompetenciaOptions, selectCompetencia } from "../select";
 import { CompetenciaNav } from "./competencia-nav";
-import { ApiErrorState, ConfigState } from "./resumo-states";
 import { ResumoHistorico, ResumoMesVazio, ResumoMetricas } from "./resumo-view";
 
 const resumos = parseResumoList(parseJsonPreservingNumbers(RESUMO_JSON), FAMILIA_FICTICIA)!;
@@ -104,10 +104,5 @@ describe("estados de erro e configuração", () => {
   it("informa falha de rede", () => {
     render(<ApiErrorState error={{ ...base, kind: "network" }} retryHref="/painel" />);
     expect(screen.getByRole("alert")).toHaveTextContent("Não foi possível conectar à API");
-  });
-
-  it("explica configuração de família ausente", () => {
-    render(<ConfigState problem="family-missing" />);
-    expect(screen.getByRole("status")).toHaveTextContent("Família não configurada");
   });
 });

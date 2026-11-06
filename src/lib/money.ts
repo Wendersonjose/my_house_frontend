@@ -44,3 +44,17 @@ export function formatBRL(cents: Cents): string {
 export function subtractCents(a: Cents, b: Cents): Cents {
   return a - b;
 }
+
+/**
+ * Entrada digitada em formato brasileiro → centavos. Aceita "1.234,56",
+ * "1234,5", "R$ 10" e "0,01". Rejeita negativos, mais de 2 casas e
+ * separadores de milhar mal posicionados. Inválida → null.
+ */
+export function parseBRLInput(raw: string): Cents | null {
+  const value = raw.replace(/\s/g, " ").replace(/^\s*R\$\s*/i, "").trim();
+  if (!value) return null;
+  const match = /^(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?$/.exec(value);
+  if (!match) return null;
+  const inteiro = match[1].replace(/\./g, "");
+  return decimalToCents(match[2] ? `${inteiro}.${match[2]}` : inteiro);
+}

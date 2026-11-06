@@ -89,3 +89,42 @@ export function currentCompetencia(
   const month = parts.find((p) => p.type === "month")?.value;
   return `${year}-${month}` as Competencia;
 }
+
+/** LocalDate "2026-10-05" → "05/10/2026", sem converter para instante. Inválida → null. */
+export function formatCivilDate(date: string | null | undefined): string | null {
+  if (!date || !isCivilDate(date)) return null;
+  const [y, m, d] = date.split("-");
+  return `${d}/${m}/${y}`;
+}
+
+/** "05/10/2026" → "2026-10-05" (entrada de formulário). Inválida → null. */
+export function parseCivilDateBR(value: string): string | null {
+  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value.trim());
+  if (!match) return null;
+  const iso = `${match[3]}-${match[2]}-${match[1]}`;
+  return isCivilDate(iso) ? iso : null;
+}
+
+/**
+ * Timestamp de auditoria (Instant do Java, ISO 8601 com fuso) →
+ * "05/10/2026 14:03" no horário de Brasília. Diferente de datas civis:
+ * aqui a conversão de fuso é correta, pois o valor é um instante.
+ */
+export function formatInstant(
+  iso: string | null | undefined,
+  timeZone = "America/Sao_Paulo",
+): string | null {
+  if (!iso || !/^\d{4}-\d{2}-\d{2}T.+(Z|[+-]\d{2}:\d{2})$/.test(iso)) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  return new Intl.DateTimeFormat("pt-BR", {
+    timeZone,
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  })
+    .format(date)
+    .replace(",", "");
+}

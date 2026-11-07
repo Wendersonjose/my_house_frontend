@@ -15,11 +15,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-const OPCOES = [
-  { value: "light", label: "Claro", icon: Sun },
-  { value: "dark", label: "Escuro", icon: Moon },
-  { value: "system", label: "Sistema", icon: Laptop },
-] as const;
+import { THEME_OPTIONS } from "./theme-options";
+
+const OPCOES = THEME_OPTIONS;
 
 const subscribe = () => () => {};
 

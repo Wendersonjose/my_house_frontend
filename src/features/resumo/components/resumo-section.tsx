@@ -1,15 +1,11 @@
-import { LogIn } from "lucide-react";
-
-import { Button } from "@/components/ui/button";
-import { sair } from "@/features/auth/actions";
-import { requireAccessToken } from "@/lib/auth/session";
+import { ApiErrorState } from "@/components/feedback/api-error-state";
+import { SessionExpiredAction } from "@/features/auth/components/session-expired-action";
+import { requireFamilyScope } from "@/features/familia/scope";
 import { currentCompetencia, parseCompetencia } from "@/lib/dates";
-import { getFamilyConfig, getSpringConfig } from "@/lib/env";
 
 import { fetchResumoCompetencias } from "../api";
 import { buildCompetenciaOptions, selectCompetencia } from "../select";
 import { CompetenciaNav } from "./competencia-nav";
-import { ApiErrorState, ConfigState } from "./resumo-states";
 import { ResumoHistorico, ResumoMesVazio, ResumoMetricas } from "./resumo-view";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -21,43 +17,20 @@ export async function ResumoSection({ searchParams }: { searchParams: SearchPara
   const pedida = parseCompetencia(rawCompetencia);
   const returnTo = pedida ? `/painel?competencia=${pedida}` : "/painel";
 
-  const auth = await requireAccessToken(returnTo);
-  if (auth.status === "not-configured") return <ConfigState problem="auth-not-configured" />;
-
-  const spring = getSpringConfig();
-  if (spring.status !== "ok") {
-    return <ConfigState problem={spring.status === "missing" ? "spring-missing" : "spring-invalid"} />;
-  }
-
-  const family = getFamilyConfig();
-  if (family.status !== "ok") {
-    const map = {
-      missing: "family-missing",
-      invalid: "family-invalid",
-      "blocked-environment": "family-blocked-environment",
-    } as const;
-    return <ConfigState problem={map[family.status]} />;
-  }
+  const scope = await requireFamilyScope(returnTo);
+  if (!scope.ok) return scope.view;
 
   const atual = currentCompetencia(new Date());
   const selecionada = pedida ?? atual;
 
-  const result = await fetchResumoCompetencias(family.familiaId, auth.accessToken);
+  const result = await fetchResumoCompetencias(scope.familiaId, scope.accessToken);
   if (!result.ok) {
     return (
       <ApiErrorState
         error={result.error}
         retryHref={returnTo}
-        sessionAction={
-          <form action={sair}>
-            <input type="hidden" name="motivo" value="sessao-expirada" />
-            <input type="hidden" name="next" value={returnTo} />
-            <Button type="submit" size="sm">
-              <LogIn aria-hidden="true" />
-              Entrar novamente
-            </Button>
-          </form>
-        }
+        recurso="o resumo"
+        sessionAction={<SessionExpiredAction returnTo={returnTo} />}
       />
     );
   }

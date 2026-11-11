@@ -65,8 +65,11 @@ export async function springRequest(request: SpringRequest): Promise<ApiResult<J
     Accept: "application/json",
     Authorization: `Bearer ${request.accessToken}`,
   });
-  let body: string | undefined;
-  if (request.body !== undefined) {
+  let body: string | FormData | undefined;
+  if (request.body instanceof FormData) {
+    // multipart/form-data: o fetch define o Content-Type com o boundary.
+    body = request.body;
+  } else if (request.body !== undefined) {
     headers.set("Content-Type", "application/json");
     body = JSON.stringify(request.body);
   }
@@ -110,4 +113,35 @@ export async function springRequest(request: SpringRequest): Promise<ApiResult<J
   } catch {
     return { ok: false, error: invalidResponseError(response.status) };
   }
+}
+
+/**
+ * Download binário autenticado (mesmas regras: Bearer só para a base
+ * configurada, sem cookies, sem cache, sem seguir redirecionamentos).
+ * Em caso de sucesso devolve a resposta para ser repassada em streaming.
+ */
+export async function springDownload(request: { path: string; accessToken: string; timeoutMs?: number }): Promise<
+  { ok: true; response: Response } | { ok: false; error: ApiError }
+> {
+  const config = getSpringConfig();
+  if (config.status !== "ok") throw new SpringConfigError(config.status);
+  const url = resolveSpringUrl(config.baseUrl, request.path);
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${request.accessToken}` },
+      cache: "no-store",
+      redirect: "manual",
+      credentials: "omit",
+      signal: AbortSignal.timeout(request.timeoutMs ?? 30_000),
+    });
+  } catch {
+    return { ok: false, error: networkError() };
+  }
+  if (response.status >= 300 && response.status < 400) {
+    return { ok: false, error: { ...invalidResponseError(response.status), kind: "unexpected" } };
+  }
+  if (!response.ok) return { ok: false, error: await apiErrorFromResponse(response) };
+  return { ok: true, response };
 }

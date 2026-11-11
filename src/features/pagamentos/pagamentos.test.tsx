@@ -1,4 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
+import { FileText } from "lucide-react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FAMILIA_FICTICIA, LANCAMENTOS_JSON, LANC_EFETIVADO, LANC_PREVISTO, USUARIO_ATUAL, json, lancamentoJson } from "@/test/fixtures/financas";
@@ -58,8 +59,8 @@ describe("agenda de pagamentos", () => {
     const a = montarAgenda(lista(), "2026-11-08");
     render(
       <>
-        <AgendaLista id="v" titulo="Vencidos" icon={() => null} itens={a.vencidos} vazio="Nada" hoje="2026-11-08" nomes={nomes} />
-        <AgendaLista id="e" titulo="Efetivados" icon={() => null} itens={a.efetivados} vazio="Nada" hoje="2026-11-08" nomes={nomes} />
+        <AgendaLista id="v" titulo="Vencidos" icon={FileText} itens={a.vencidos} vazio="Nada" hoje="2026-11-08" nomes={nomes} />
+        <AgendaLista id="e" titulo="Efetivados" icon={FileText} itens={a.efetivados} vazio="Nada" hoje="2026-11-08" nomes={nomes} />
       </>,
     );
     const vencidos = screen.getByRole("region", { name: /Vencidos/ });

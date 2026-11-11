@@ -187,7 +187,7 @@ describe("PagamentoDialog", () => {
     expect(screen.getByLabelText(/Data do pagamento/)).toHaveValue("2026-11-11");
 
     await user.click(screen.getByRole("button", { name: "Confirmar pagamento" }));
-    expect(pagar).toHaveBeenCalledWith(LANC_PREVISTO, { dataPagamento: "2026-11-11" });
+    expect(pagar).toHaveBeenCalledWith(LANC_PREVISTO, { dataPagamento: "2026-11-11" }, "detalhe");
     expect(await screen.findByRole("alert")).toHaveTextContent("A API recusou o pagamento.");
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });

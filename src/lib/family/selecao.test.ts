@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { escolherFamilia, type FamiliaVinculada } from "./selecao";
+import { parseJsonPreservingNumbers } from "@/lib/api/json";
+
+import { escolherFamilia, parseFamiliasMinhas, type FamiliaVinculada } from "./selecao";
 
 const A = "aaaaaaaa-0000-4000-8000-00000000000a";
 const B = "bbbbbbbb-0000-4000-8000-00000000000b";
@@ -24,5 +26,15 @@ describe("escolherFamilia (preparação para GET /familias/minhas)", () => {
     expect(escolherFamilia([f(A), f(B, false)], B)).toEqual({ status: "negada" });
     expect(escolherFamilia([f(A)], "cccccccc-0000-4000-8000-00000000000c")).toEqual({ status: "negada" });
     expect(escolherFamilia([f(A), f(B)], B.toUpperCase())).toEqual({ status: "selecionada", familiaId: B, automatica: false });
+  });
+});
+
+describe("parseFamiliasMinhas (formato do commit local, ainda não publicado)", () => {
+  it("lê { id, nome, papel } como vínculos ativos e recusa formato inválido", () => {
+    const lista = parseFamiliasMinhas(parseJsonPreservingNumbers(`[{"id":"${A}","nome":"Família fictícia","papel":"ADMIN"}]`));
+    expect(lista).toEqual([{ familiaId: A, nome: "Família fictícia", papel: "ADMIN", ativa: true }]);
+    expect(escolherFamilia(lista!, null)).toEqual({ status: "selecionada", familiaId: A, automatica: true });
+    expect(parseFamiliasMinhas(parseJsonPreservingNumbers(`[{"id":"nao-uuid"}]`))).toBeNull();
+    expect(parseFamiliasMinhas(parseJsonPreservingNumbers(`{"id":"${A}"}`))).toBeNull();
   });
 });

@@ -10,6 +10,9 @@
  * Nenhuma escolha do navegador é aceita sem estar na lista da API.
  */
 
+import { asArray, asObject, readOptionalString, readUuid, safeParse } from "@/lib/api/dto";
+import type { JsonValue } from "@/lib/api/json";
+
 export type FamiliaVinculada = {
   familiaId: string;
   nome: string | null;
@@ -33,4 +36,19 @@ export function escolherFamilia(familias: FamiliaVinculada[], preferida: string 
   }
   if (ativas.length === 1) return { status: "selecionada", familiaId: ativas[0].familiaId, automatica: true };
   return { status: "escolher", opcoes: ativas };
+}
+
+/**
+ * Leitor da resposta de `GET /familias/minhas` no formato do commit local do
+ * backend (`DadosFamiliaUsuario { id, nome, papel }`, só vínculos ativos).
+ * O endpoint ainda NÃO está no OpenAPI publicado: este leitor não é chamado
+ * por nenhuma tela até a publicação ser confirmada.
+ */
+export function parseFamiliasMinhas(v: JsonValue | undefined): FamiliaVinculada[] | null {
+  return safeParse(() =>
+    asArray(v).map((item) => {
+      const o = asObject(item);
+      return { familiaId: readUuid(o, "id"), nome: readOptionalString(o, "nome"), papel: readOptionalString(o, "papel"), ativa: true };
+    }),
+  );
 }

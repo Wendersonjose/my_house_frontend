@@ -9,16 +9,18 @@ import {
 } from "lucide-react";
 
 /**
- * Catálogo dos módulos e da situação de cada recurso, com base na auditoria
- * do backend (my_house_api, `main` = 994ab47, auditada em 10/11/2026).
+ * Catálogo dos módulos e da situação de cada recurso, conferido no OpenAPI
+ * publicado no Railway (/v3/api-docs, 23 operações, 11/11/2026) e no código
+ * da `main` do backend (85cd0d1), apenas para leitura.
  *
  * - "disponivel": interface entregue e integrada ao contrato real.
  * - "proxima-entrega": o contrato existe no código do backend; a interface
  *   ainda não foi entregue (letra da entrega em `entrega`).
  * - "bloqueado": depende de mudança no backend (motivo em `motivo`).
  *
- * Existir no código não prova que a rota está publicada no Railway: sem JWT
- * a API responde 401 a qualquer caminho e o OpenAPI está desligado em produção.
+ * "disponivel" significa integrado ao contrato publicado e testado com API
+ * simulada; a homologação contra o Railway é registrada em
+ * docs/INVENTARIO_SWAGGER_FRONTEND.md.
  */
 
 export type StatusRecurso = "disponivel" | "proxima-entrega" | "bloqueado";
@@ -59,7 +61,8 @@ export const MODULOS: Modulo[] = [
     escopoFamilia: true,
     recursos: [
       { nome: "Resumo por competência (previsto × efetivado)", status: "disponivel", endpoint: `GET ${F}/financas/resumo` },
-      { nome: "Gráficos e comparação entre competências", status: "proxima-entrega", endpoint: `GET ${F}/financas/resumo`, entrega: "D" },
+      { nome: "Evolução mensal (gráfico) e histórico por competência", status: "disponivel", endpoint: `GET ${F}/financas/resumo` },
+      { nome: "Próximos vencimentos", status: "disponivel", endpoint: `GET ${F}/financas/lancamentos` },
       {
         nome: "Saldo consolidado das contas",
         status: "bloqueado",
@@ -80,21 +83,19 @@ export const MODULOS: Modulo[] = [
     icon: Building2,
     escopoFamilia: false,
     recursos: [
+      { nome: "Listar e detalhar imóveis autorizados", status: "disponivel", endpoint: "GET /imoveis · GET /imoveis/{id}" },
+      { nome: "Cadastrar imóvel na família (ADMIN)", status: "disponivel", endpoint: "POST /familias/{familiaId}/imoveis" },
+      { nome: "Atualização parcial (só campos alterados)", status: "disponivel", endpoint: "PATCH /imoveis/{id}" },
       {
-        nome: "Listar e detalhar imóveis autorizados",
-        status: "proxima-entrega",
-        endpoint: "GET /imoveis · GET /imoveis/{id}",
-        entrega: "B",
-        motivo: "A API devolve apenas imóveis de famílias em que o usuário é membro ativo.",
+        nome: "Exigir ADMIN na edição e apagar campos",
+        status: "bloqueado",
+        motivo: "O PATCH publicado aceita qualquer membro e trata null como \"manter\"; depende do backend.",
       },
       {
-        nome: "Cadastrar imóvel na família",
-        status: "proxima-entrega",
-        endpoint: "POST /familias/{familiaId}/imoveis",
-        entrega: "B",
-        motivo: "Exige papel ADMIN na família; o frontend ainda não consegue saber o papel antes de tentar (sem endpoint de membros).",
+        nome: "Imóveis por família",
+        status: "bloqueado",
+        motivo: "GET /imoveis mistura as famílias do usuário e o DTO não informa a família.",
       },
-      { nome: "Atualização parcial", status: "proxima-entrega", endpoint: "PATCH /imoveis/{id}", entrega: "B" },
     ],
   },
   {
@@ -157,22 +158,15 @@ export const MODULOS: Modulo[] = [
         endpoint: `PATCH ${F}/financas/lancamentos/{id}/pagar`,
       },
       {
-        nome: "Agenda de vencimentos",
-        status: "proxima-entrega",
+        nome: "Agenda de vencimentos e histórico de efetivados",
+        status: "disponivel",
         endpoint: `GET ${F}/financas/lancamentos?mes=AAAA-MM`,
-        entrega: "E",
-        motivo: "O filtro é por competência: vencimentos de outras competências não entram no recorte.",
       },
+      { nome: "Comprovantes vinculados ao lançamento", status: "disponivel", endpoint: `POST ${F}/documentos (lancamentoId)` },
       {
-        nome: "Comprovantes vinculados ao lançamento",
-        status: "proxima-entrega",
-        endpoint: `POST ${F}/documentos (lancamentoId)`,
-        entrega: "E",
-      },
-      {
-        nome: "Histórico de pagamentos dedicado",
+        nome: "Recusar pagamento repetido (409)",
         status: "bloqueado",
-        motivo: "Não há endpoint próprio; apenas lançamentos com status EFETIVADO e efetivadoEm.",
+        motivo: "O /pagar publicado regrava a data de um lançamento já efetivado; o frontend bloqueia antes de enviar.",
       },
     ],
   },
@@ -186,21 +180,15 @@ export const MODULOS: Modulo[] = [
     recursos: [
       {
         nome: "Listar, detalhar, editar metadados e excluir (lógico)",
-        status: "proxima-entrega",
+        status: "disponivel",
         endpoint: `GET ${F}/documentos · GET·PUT·DELETE …/{documentoId}`,
-        entrega: "E",
       },
+      { nome: "Download autenticado", status: "disponivel", endpoint: `GET ${F}/documentos/{documentoId}/download` },
+      { nome: "Envio de arquivos PDF, JPG ou PNG até 4 MB", status: "disponivel", endpoint: `POST ${F}/documentos (multipart)` },
       {
-        nome: "Download autenticado",
-        status: "proxima-entrega",
-        endpoint: `GET ${F}/documentos/{documentoId}/download`,
-        entrega: "E",
-      },
-      {
-        nome: "Envio de arquivos (PDF, JPG, PNG até 10 MB)",
+        nome: "Envio de arquivos entre 4 MB e 10 MB",
         status: "bloqueado",
-        endpoint: `POST ${F}/documentos (multipart)`,
-        motivo: "10 MB excede o limite de 4,5 MB de uma Vercel Function, e a API não tem CORS para envio direto do navegador.",
+        motivo: "O envio passa por uma Vercel Function (máximo de 4,5 MB por requisição) e a API não oferece URL assinada nem CORS para envio direto.",
       },
     ],
   },
@@ -208,7 +196,7 @@ export const MODULOS: Modulo[] = [
     id: "configuracoes",
     href: "/configuracoes",
     titulo: "Configurações",
-    descricao: "Tema, conta e situação da integração.",
+    descricao: "Tema, sessão, família e situação da integração.",
     icon: Settings,
     escopoFamilia: false,
     recursos: [
@@ -217,7 +205,12 @@ export const MODULOS: Modulo[] = [
       {
         nome: "Famílias do usuário e seleção de família",
         status: "bloqueado",
-        motivo: "A descoberta de famílias está em desenvolvimento no backend (sem contrato publicado).",
+        motivo: "GET /familias/minhas não está publicado; a regra de seleção já está pronta no frontend (lib/family/selecao.ts).",
+      },
+      {
+        nome: "Membros, papéis e convites",
+        status: "bloqueado",
+        motivo: "Não há endpoint de membros nem de convites na API.",
       },
     ],
   },

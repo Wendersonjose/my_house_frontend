@@ -31,7 +31,9 @@ describe("navegação", () => {
     ]);
     expect(screen.getByRole("link", { current: "page" })).toHaveAttribute("href", "/financas");
     expect(screen.getByRole("link", { name: /^Finanças$/ })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Imóveis.*Em breve/ })).toBeInTheDocument();
+    // Todos os módulos têm recursos entregues: nenhum aparece como "Em breve".
+    expect(screen.getByRole("link", { name: /^Imóveis$/ })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Em breve/ })).toBeNull();
     expect(screen.getByRole("link", { name: /^Painel$/ })).toBeInTheDocument();
   });
 
@@ -62,7 +64,7 @@ describe("RecursosModulo", () => {
   it("explica o motivo de recursos bloqueados", () => {
     const documentos = MODULOS.find((m) => m.id === "documentos")!;
     render(<RecursosModulo modulo={documentos} />);
-    const envio = screen.getByText(/Envio de arquivos/).closest("li")!;
+    const envio = screen.getByText(/Envio de arquivos entre 4 MB e 10 MB/).closest("li")!;
     expect(envio).toHaveTextContent("Bloqueado");
     expect(envio).toHaveTextContent(/4,5 MB/);
   });

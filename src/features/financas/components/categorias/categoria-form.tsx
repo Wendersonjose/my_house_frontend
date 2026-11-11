@@ -10,6 +10,7 @@ import { ActionNotice } from "@/components/feedback/action-notice";
 import { FormField, fieldA11y } from "@/components/forms/form-field";
 import { applyServerFieldErrors } from "@/components/forms/server-errors";
 import { useHydrated } from "@/components/forms/use-hydrated";
+import { useSubmitLock } from "@/components/forms/use-submit-lock";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -26,6 +27,7 @@ export function CategoriaForm({ action = criarCategoriaAction }: { action?: (v: 
   const [result, setResult] = useState<ActionResult | null>(null);
   const [pending, startTransition] = useTransition();
   const hydrated = useHydrated();
+  const lock = useSubmitLock();
   const form = useForm<Input>({
     resolver: zodResolver(categoriaCriarSchema),
     defaultValues: { nome: "", tipo: "DESPESA" },
@@ -34,7 +36,8 @@ export function CategoriaForm({ action = criarCategoriaAction }: { action?: (v: 
 
   const onSubmit = form.handleSubmit((values) =>
     startTransition(async () => {
-      const r = await action(values);
+      const r = await lock(() => action(values));
+      if (!r) return;
       setResult(r);
       if (r.ok) form.reset({ nome: "", tipo: values.tipo });
       else applyServerFieldErrors(form.setError, r.fieldErrors, ["nome", "tipo"]);

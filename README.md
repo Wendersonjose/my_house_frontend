@@ -158,11 +158,17 @@ Regras aplicadas:
   (`JSON.rawJSON`), sem ponto flutuante. Competência vai como `AAAA-MM-01`, e datas como `AAAA-MM-DD`.
 - A categoria do lançamento é filtrada pelo tipo, e trocar o tipo limpa a categoria incompatível. A data de pagamento só
   aparece em EFETIVADO e é rotulada como registro informado, não como confirmação bancária.
-- Lançamento CANCELADO não pode virar EFETIVADO. A regra vale no formulário **e** na Server Action (o `PUT` do backend
-  não impede, e o `PATCH /pagar` responde 409).
+- Lançamento CANCELADO **não muda de situação** (nem para EFETIVADO, nem para PREVISTO), o que fecha o caminho
+  CANCELADO → PREVISTO → EFETIVADO. A regra vale no formulário **e** na Server Action, que consulta a situação atual
+  antes do `PUT`. O `PUT` do backend aceita qualquer transição, e o `PATCH /pagar` responde 409 para cancelado. A
+  reativação depende de decisão de negócio (ver `docs/AUDITORIA_BACKEND_PENDENCIAS.md`, BACK-002).
 - A desativação de categoria é tratada como **lógica** (sem reativação na API) e exige confirmação. Não existe DELETE de
   lançamento: o cancelamento é feito pela situação CANCELADO.
 - Autor e responsável aparecem como "Você" ou "Outro membro da família", porque a API só devolve UUIDs.
+- Envio duplicado: além do botão desabilitado durante o envio, uma trava síncrona (`useSubmitLock`) impede que um
+  segundo clique, antes da nova renderização, dispare outra requisição. O mesmo vale para a confirmação de desativação.
+- A data do saldo inicial em branco é enviada como **hoje no horário de Brasília**: o backend usaria `LocalDate.now()`
+  no fuso do servidor (BACK-008).
 - Antes da hidratação, os formulários ficam com envio desabilitado e `method="post"`: um envio antecipado nunca põe
   valores na URL. Na edição, o HTML do servidor já chega preenchido.
 - 401 oferece novo login, e 403 informa a falta de acesso sem encerrar a sessão. 400/404/409 sem corpo recebem mensagens
@@ -254,6 +260,15 @@ scripts/
 - O localStorage guarda só a preferência de tema (`minha-casa-tema`).
 - 401 leva a "sessão expirada" com novo login. 403 mostra "sem acesso a esta família" e mantém o usuário logado.
 
+## Revisão da Entrega C (11/11/2026)
+
+| Verificação | Resultado |
+| --- | --- |
+| Responsividade (inspeção visual com screenshots) | 320 px em todas as 7 páginas financeiras, incluindo diálogos, menu mobile, mensagens de validação e tema escuro |
+| Responsividade (medição no DOM) | 320, 375, 430, 768 e 1280 px nas 7 páginas: sem rolagem horizontal da página nem de contêineres internos |
+| Limite da inspeção | Em 768 e 1280 px, o painel do navegador tinha cerca de 350 px de largura e os screenshots cobriram só a parte esquerda da página; a conclusão para essas larguras vem da medição |
+| Corrigido | Submenu de Finanças cortava a seção atual em telas estreitas; tabela de contas escondia o saldo no celular e no tablet (agora em cartões até `lg`); envio duplicado; reativação de cancelado em duas etapas; data do saldo no fuso do servidor |
+
 ## Checagem simulada × integração executada
 
 | Tipo | O que cobre | Como rodar |
@@ -293,6 +308,10 @@ com um usuário vinculado e o passo 6 com um usuário sem vínculo.
 
 ## Bloqueios que dependem do Spring
 
+> A auditoria completa para o responsável pelo backend (20 itens priorizados, evidências, contratos, decisões
+> pendentes, plano e testes de aceitação) está em [`docs/AUDITORIA_BACKEND_PENDENCIAS.md`](docs/AUDITORIA_BACKEND_PENDENCIAS.md).
+> A tabela abaixo resume o que afeta o frontend hoje.
+
 | # | Bloqueio | Evidência | Impacto |
 | --- | --- | --- | --- |
 | 1 | Não existe endpoint de descoberta das famílias do usuário | Reconfirmado em 06/11/2026 em `bd83d09` (`feature/modulo-financas-casal`, igual à `main` do backend): nenhum controller expõe famílias ou membros, apenas `/familias/{familiaId}/…` | O frontend depende de `APP_DEV_FAMILY_ID`, aceito só em dev ou ambiente isolado. Em produção as telas mostram "Família ainda não identificada" (ver proposta abaixo) |
@@ -300,7 +319,7 @@ com um usuário vinculado e o passo 6 com um usuário sem vínculo.
 | 3 | Sem configuração CORS | `SecurityConfig` não define `.cors(...)` | Upload direto do navegador (etapa 5, 10 MB > 4,5 MB da Vercel Function) indisponível |
 | 4 | Documentos: envio de 10 MB | Listagem, detalhe, edição, exclusão lógica e download foram publicados em `bd83d09` (e estão na `main`). O `POST` multipart exige até 12 MB por requisição | O envio pela Vercel Function (4,5 MB) fica indisponível. O restante entra na Entrega E |
 | 5 | Sem dados de membros para exibir autoria (`nome_exibicao`) nem o papel do usuário | Nenhum endpoint de membros | Autoria aparece como "Você" ou "Outro membro da família". O cadastro de imóvel (ADMIN) não pode ser liberado visualmente com segurança |
-| 8 | `PUT` de lançamento aceita CANCELADO → EFETIVADO | `LancamentoService.atualizar` não verifica o status anterior; só `registrarPagamento` responde 409 | O frontend bloqueia na Server Action. Recomendo aplicar a mesma regra no backend |
+| 8 | `PUT` de lançamento aceita qualquer transição de situação | `LancamentoService.atualizar` não compara com a situação atual; só `registrarPagamento` responde 409 | O frontend trata CANCELADO como final (formulário e Server Action). Detalhes, decisões e testes em `docs/AUDITORIA_BACKEND_PENDENCIAS.md` |
 | 9 | Lista de lançamentos limitada a 500 sem paginação | `LancamentoRepository.listar` usa `LIMIT 500` | A interface avisa quando o limite é atingido |
 | 10 | Conta não informa o titular | `DadosDetalhamentoConta` não tem `titularUsuarioId` | A tela de contas não exibe titular |
 | 6 | 401 e 403 sem corpo, e 400 de conversão sem `mensagem` | `include-message=never`. `TratadorDeErros` cobre só validação e imóvel | Não bloqueia: o frontend já trata respostas sem corpo |

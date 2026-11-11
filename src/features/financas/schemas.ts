@@ -80,13 +80,17 @@ export const contaCriarSchema = z.object({
   dataSaldoInicial: dataCivilOpcional,
 });
 
-/** DadosCadastroConta. Campos vazios são omitidos: a API usa R$ 0,00 e a data de hoje. */
-export function contaCriarPayload(v: z.output<typeof contaCriarSchema>) {
+/**
+ * DadosCadastroConta. Saldo vazio é omitido (a API usa R$ 0,00). A data vazia
+ * vira `hojeCivil` (horário de Brasília), enviada explicitamente: o backend
+ * usaria LocalDate.now() no fuso do servidor, que pode ser o dia seguinte.
+ */
+export function contaCriarPayload(v: z.output<typeof contaCriarSchema>, hojeCivil: string) {
   return {
     nome: v.nome,
     tipo: v.tipo,
     ...(v.saldoInicial !== null ? { saldoInicial: decimalFromCents(v.saldoInicial) } : {}),
-    ...(v.dataSaldoInicial !== null ? { dataSaldoInicial: v.dataSaldoInicial } : {}),
+    dataSaldoInicial: v.dataSaldoInicial ?? hojeCivil,
   };
 }
 

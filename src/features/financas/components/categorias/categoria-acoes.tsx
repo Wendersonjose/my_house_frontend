@@ -11,6 +11,7 @@ import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { FormField, fieldA11y } from "@/components/forms/form-field";
 import { applyServerFieldErrors } from "@/components/forms/server-errors";
 import { useHydrated } from "@/components/forms/use-hydrated";
+import { useSubmitLock } from "@/components/forms/use-submit-lock";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -47,6 +48,7 @@ export function CategoriaAcoes({
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const hydrated = useHydrated();
+  const lock = useSubmitLock();
   const [renameResult, setRenameResult] = useState<ActionResult | null>(null);
   const form = useForm<Rename>({ resolver: zodResolver(categoriaRenomearSchema), defaultValues: { nome: categoria.nome } });
   const campo = `renomear-${categoria.id}`;
@@ -54,7 +56,8 @@ export function CategoriaAcoes({
 
   const onRename = form.handleSubmit((values) =>
     startTransition(async () => {
-      const r = await renomear(categoria.id, values);
+      const r = await lock(() => renomear(categoria.id, values));
+      if (!r) return;
       if (r.ok) {
         setOpen(false);
         setRenameResult(null);

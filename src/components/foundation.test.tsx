@@ -30,7 +30,8 @@ describe("navegação", () => {
       "/configuracoes",
     ]);
     expect(screen.getByRole("link", { current: "page" })).toHaveAttribute("href", "/financas");
-    expect(screen.getByRole("link", { name: /Finanças.*Em breve/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^Finanças$/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Imóveis.*Em breve/ })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /^Painel$/ })).toBeInTheDocument();
   });
 

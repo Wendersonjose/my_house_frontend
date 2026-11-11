@@ -1,5 +1,5 @@
 import { Brand } from "./brand";
-import { NavLinks } from "./nav-links";
+import { NavLinksComSuspense } from "./nav-links";
 
 export function Sidebar() {
   return (
@@ -11,7 +11,7 @@ export function Sidebar() {
         <Brand />
       </div>
       <nav aria-label="Navegação principal">
-        <NavLinks />
+        <NavLinksComSuspense />
       </nav>
       <p className="mt-auto px-3 text-xs leading-relaxed text-muted-foreground">
         Módulos marcados como &quot;Em breve&quot; ou &quot;Bloqueado&quot; mostram o que já existe na API e o que ainda falta.

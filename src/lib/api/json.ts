@@ -15,11 +15,25 @@ export type JsonValue =
   | JsonValue[]
   | { [key: string]: JsonValue };
 
-/** Número JSON preservado como texto-fonte. */
+const DECIMAL_SOURCE_RE = /^-?\d+(\.\d+)?$/;
+
+type JsonWithRaw = typeof JSON & { rawJSON?: (text: string) => unknown };
+
+/**
+ * Número JSON preservado como texto-fonte. Na escrita (JSON.stringify),
+ * vira um número JSON com o mesmo texto via `JSON.rawJSON` (Node.js >= 21),
+ * sem passar por ponto flutuante: "1234.50" é enviado como 1234.50.
+ */
 export class DecimalLiteral {
   constructor(readonly source: string) {}
   toString() {
     return this.source;
+  }
+  toJSON(): unknown {
+    const rawJSON = (JSON as JsonWithRaw).rawJSON;
+    if (!rawJSON) throw new Error("Runtime sem JSON.rawJSON; use Node.js >= 22.");
+    if (!DECIMAL_SOURCE_RE.test(this.source)) throw new Error("Decimal inválido para serialização.");
+    return rawJSON(this.source);
   }
 }
 

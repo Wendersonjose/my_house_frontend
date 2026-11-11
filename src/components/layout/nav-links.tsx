@@ -1,5 +1,6 @@
 "use client";
 
+import { Suspense } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -8,12 +9,14 @@ import { cn } from "@/lib/utils";
 
 import { NAV_ITEMS } from "./nav-items";
 
-export function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
-  const pathname = usePathname();
+type Props = { onNavigate?: () => void };
+
+/** Lista de navegação. `pathname` nulo = sem item ativo (fallback do prerender). */
+function NavList({ pathname, onNavigate }: Props & { pathname: string | null }) {
   return (
     <ul className="grid gap-1">
       {NAV_ITEMS.map(({ href, label, icon: Icon, status }) => {
-        const active = pathname === href || pathname.startsWith(`${href}/`);
+        const active = pathname !== null && (pathname === href || pathname.startsWith(`${href}/`));
         return (
           <li key={href}>
             <Link
@@ -45,5 +48,24 @@ export function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
         );
       })}
     </ul>
+  );
+}
+
+/** Navegação com o item da rota atual marcado (lê a URL; usar dentro de Suspense no servidor). */
+export function NavLinks({ onNavigate }: Props) {
+  const pathname = usePathname();
+  return <NavList pathname={pathname} onNavigate={onNavigate} />;
+}
+
+/**
+ * Para o layout renderizado no servidor: com Cache Components, ler a URL
+ * fora de um Suspense bloqueia o prerender de rotas dinâmicas
+ * (ex.: /financas/lancamentos/[id]). O fallback é a mesma lista sem item ativo.
+ */
+export function NavLinksComSuspense({ onNavigate }: Props) {
+  return (
+    <Suspense fallback={<NavList pathname={null} onNavigate={onNavigate} />}>
+      <NavLinks onNavigate={onNavigate} />
+    </Suspense>
   );
 }

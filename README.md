@@ -4,10 +4,12 @@ Aplicativo privado para acompanhar a compra de um imóvel, sua documentação e 
 Cada pessoa entra com a própria conta; membros ativos da mesma família consultam a visão compartilhada, e o Spring
 decide autoria e acesso.
 
-> **Situação:** login, resumo mensal, Entrega A (fundação dos módulos) e **Gestão financeira** (categorias, contas e
-> lançamentos) concluídos. Imóveis, dashboard, pagamentos e documentos aguardam autorização. Em produção as telas
-> com escopo de família seguem bloqueadas até existir a descoberta de famílias. Veja
-> [Auditoria de contratos](#auditoria-de-contratos-10112026) e [Progresso](#progresso-das-entregas).
+> **Situação:** todos os módulos com contrato publicado no Swagger estão implementados: login, painel, imóveis,
+> finanças (categorias, contas, lançamentos), pagamentos, documentos e configurações. Imóveis (`GET /imoveis`,
+> `GET·PATCH /imoveis/{id}`) funciona sem família. As demais telas seguem **bloqueadas em produção** até o backend
+> publicar `GET /familias/minhas`. Nada foi homologado contra o Railway. Veja
+> [`docs/INVENTARIO_SWAGGER_FRONTEND.md`](docs/INVENTARIO_SWAGGER_FRONTEND.md) e
+> [`docs/PENDENCIAS_INTEGRACAO_BACKEND.md`](docs/PENDENCIAS_INTEGRACAO_BACKEND.md).
 
 ## Stack
 
@@ -130,13 +132,33 @@ saem **sem mensagem**, por causa de `include-message=never`. O frontend trata to
 | Etapa 1 | Login, sessão, resumo mensal | Concluída |
 | Login | Mostrar/ocultar senha | Concluída (na `main`) |
 | A | Navegação dos seis módulos, layouts, estados de vazio, erro, carregamento e bloqueio, componentes reutilizáveis, contexto de família | Concluída (na `main`) |
-| **C** | Gestão financeira: categorias, contas e lançamentos (filtros, formulários, detalhe, edição, desativação com confirmação) | **Concluída na branch `feat/gestao-financeira-frontend`** |
-| B | Imóveis: listagem e detalhe autorizados, cadastro na família (ADMIN), atualização parcial | Aguardando autorização |
-| D | Dashboard: gráficos e comparação entre competências com dados do resumo | Aguardando autorização |
-| E | Agenda de vencimentos, documentos (metadados, download e exclusão lógica) | Aguardando autorização |
+| C | Gestão financeira: categorias, contas, lançamentos, filtros, registro de pagamento | Concluída (na `main`, PR #4) |
+| B | Imóveis: listagem e detalhe autorizados, busca local, cadastro na família (ADMIN), atualização parcial | Concluída na branch `feat/conclusao-modulos-swagger` |
+| D | Painel: evolução mensal (gráfico), próximos vencimentos, histórico por competência | Concluída na branch `feat/conclusao-modulos-swagger` |
+| E | Pagamentos (vencidos, a vencer, histórico) e documentos (envio, download, edição e exclusão lógica) | Concluída na branch `feat/conclusao-modulos-swagger` |
 
 Todas as telas com escopo de família passam por `requireFamilyScope` (páginas) ou `resolveFamilyAccess` (Server
 Actions). Sem o endpoint de descoberta, a produção mostra "Família ainda não identificada" e não consulta nem altera dados.
+
+### Imóveis, pagamentos, documentos e painel
+
+| Rota | O que faz | Endpoints |
+| --- | --- | --- |
+| `/imoveis` | Cartões com valor, entrada, financiado e áreas; busca e UF aplicadas à lista carregada | `GET /imoveis` |
+| `/imoveis/{id}` | Aquisição (com proporção entrada/financiado), endereço, dados cartoriais, áreas; atalhos para lançamentos e documentos | `GET /imoveis/{id}` |
+| `/imoveis/novo` | Cadastro completo na família atual (ADMIN; 403 e 409 explicados) | `POST /familias/{f}/imoveis` |
+| `/imoveis/{id}/editar` | Envia só os campos alterados; avisa que a API não apaga campos e que ADMIN ainda não é exigido | `PATCH /imoveis/{id}` |
+| `/pagamentos` | Vencidos, a vencer e histórico de efetivados; competência (API) e situação (local); totais por tipo; pagamento com confirmação | `GET …/lancamentos`, `PATCH …/pagar` |
+| `/documentos` | Lista com vínculo (imóvel ou lançamento), formato e tamanho; filtros locais | `GET …/documentos` |
+| `/documentos/novo` | Envio multipart (PDF, JPG, PNG até 4 MB pelo site) com exatamente um vínculo | `POST …/documentos` |
+| `/documentos/{id}` | Detalhe, edição de tipo e descrição, exclusão lógica com confirmação | `GET·PUT·DELETE …/documentos/{id}` |
+| `/documentos/{id}/arquivo` | Download autenticado em streaming (só PDF/JPEG/PNG, anexo, sem cache) | `GET …/documentos/{id}/download` |
+| `/painel` | Métricas da competência, evolução mensal, próximos vencimentos, histórico | `GET …/resumo`, `GET …/lancamentos` |
+
+**Envio de documentos e Vercel:** o arquivo passa pelo servidor do site (Server Action) antes de chegar ao Spring.
+Uma Vercel Function aceita no máximo 4,5 MB no corpo da requisição, então o site limita o arquivo a 4 MB (validado no
+navegador e na Server Action) e configura `serverActions.bodySizeLimit = "4.5mb"`. O envelope multipart medido no
+pior caso tem ~1,3 KB. Arquivos entre 4 MB e 10 MB (limite da API) dependem de um upload assinado no backend.
 
 ### Gestão financeira
 
@@ -221,7 +243,10 @@ src/
     login/page.tsx                 Login (Server Action), aviso de sessão expirada
     (app)/layout.tsx               Sidebar (desktop), cabeçalho, menu mobile, link "pular para o conteúdo"
     (app)/painel/page.tsx          Resumo mensal (Suspense + streaming)
-    (app)/{imoveis,financas,pagamentos,documentos}/page.tsx   Páginas de módulo (situação dos recursos)
+    (app)/imoveis/…                Lista, detalhe, cadastro e edição de imóveis
+    (app)/financas/…               Categorias, contas e lançamentos
+    (app)/pagamentos/page.tsx      Agenda de vencimentos e histórico de efetivados
+    (app)/documentos/…             Lista, envio, detalhe e download autenticado (route handler)
     (app)/configuracoes/page.tsx   Tema, conta e situação da integração
   components/
     layout/                        Sidebar, cabeçalho, navegação (derivada do catálogo), PageHeader
@@ -297,13 +322,19 @@ cliente Spring; os fluxos foram exercitados com `fetch` simulado e com a API sim
 | --- | --- | --- |
 | **Testes automatizados** (fixtures, `fetch` simulado) | Centavos, datas civis, redirect seguro, env, cliente HTTP (headers, no-store, 204, 400 com `erros[]`, Problem Details, 401/403/404/409/413/5xx, rede, redirect), DTOs financeiros, schemas, Server Actions (família, 401/403/409, CANCELADO→EFETIVADO), formulários, confirmação, HTML antes da hidratação | `npm test` |
 | **Checagem simulada** (`npm run dev:mock`) | Fluxo no navegador contra Supabase Auth e Spring **falsos** em `127.0.0.1` (JWT ES256 próprio, dados fictícios em memória, com as regras auditadas de categorias, contas, lançamentos e `GET /imoveis`) | `npm run dev:mock` → `http://localhost:3100` |
-| **Integração executada** | Supabase e Spring reais com usuário autorizado | **Não executada para finanças**: em produção não há descoberta de famílias, e não foram feitas mutações no Railway |
+| **Integração executada** | Supabase e Spring reais com usuário autorizado | **Não executada**: não há credencial de teste autorizada neste ambiente, as rotas com família dependem de `GET /familias/minhas` e nenhuma escrita foi feita no Railway |
+
+**Validado no navegador com a API simulada (11/11/2026):** edição de imóvel (inclusive a recusa de apagar campo),
+cadastro de imóvel, pagamento pela agenda com retorno a `/pagamentos`, envio de documento (arquivo acima de 4 MB
+barrado no navegador; arquivo de 3,9 MB aceito pela Server Action), edição, exclusão lógica e download como anexo.
+Responsividade medida no DOM em 320, 375, 430, 768 e 1280 px nas telas novas: sem rolagem horizontal. Não houve
+inspeção por screenshot nesta entrega (painel do navegador oculto).
 
 Usuários do modo simulado (senha `senha-ficticia-123`, válidos apenas nos servidores simulados):
 
 | E-mail | Cenário |
 | --- | --- |
-| `casal@minhacasa.test` | 200 com competências 2026-11, 2026-10 e 2026-08 (2026-09 fica vazia); finanças com 3 categorias ativas e 1 inativa, 2 contas, 4 lançamentos (1 vencido, 1 cancelado) e 1 imóvel autorizado |
+| `casal@minhacasa.test` | 200 com competências 2026-11, 2026-10 e 2026-08 (2026-09 fica vazia); finanças com 3 categorias ativas e 1 inativa, 2 contas, 4 lançamentos (1 vencido, 1 cancelado), 1 imóvel autorizado e 1 documento; é ADMIN para cadastrar imóveis |
 | `sem-vinculo@minhacasa.test` | 403, sem vínculo com a família |
 | `falha@minhacasa.test` | 500, backend com erro |
 | `rede@minhacasa.test` | conexão encerrada (falha de rede) |
@@ -324,6 +355,11 @@ Usuários do modo simulado (senha `senha-ficticia-123`, válidos apenas nos serv
 10. Em `/financas/contas`, tente o saldo `12.34` (erro) e crie com `-1.234,50`. Confira o valor exato na tabela.
 11. Em `/financas/lancamentos`, veja o "Vencido". Filtre por todas as competências + Cancelado e por imóvel. Crie um
     lançamento efetivado, edite um previsto, registre o pagamento dele e confirme que efetivado e cancelado não oferecem edição nem pagamento.
+12. Em `/imoveis`, busque "são exemplo", abra o imóvel, edite o número e tente apagar a cidade (erro no campo).
+    Cadastre um imóvel novo só com descrição e valor.
+13. Em `/pagamentos`, registre o pagamento de um vencido e confira que ele vai para o histórico de efetivados.
+14. Em `/documentos/novo`, tente um arquivo acima de 4 MB (erro) e envie um PDF pequeno. No detalhe, baixe o
+    arquivo, edite o tipo e exclua com confirmação.
 
 Para a integração real, troque `.env.local` pelos valores do projeto e use `npm run dev`. Repita os passos 1 a 4
 com um usuário vinculado e o passo 6 com um usuário sem vínculo.

@@ -13,7 +13,7 @@ import { LIMITE_LANCAMENTOS, listarLancamentos } from "@/features/financas/api";
 import { FinancasNav } from "@/features/financas/components/financas-nav";
 import { LancamentoFiltros } from "@/features/financas/components/lancamentos/lancamento-filtros";
 import { LancamentosLista } from "@/features/financas/components/lancamentos/lancamentos-lista";
-import { aplicarFiltrosLocais, filtrosParaQuery, lerFiltros } from "@/features/financas/lancamentos";
+import { aplicarFiltrosLocais, filtrosParaQuery, lerFiltros, temFiltroLocal } from "@/features/financas/lancamentos";
 import { carregarDadosApoio } from "@/features/financas/loaders";
 import { currentCivilDate, currentCompetencia } from "@/lib/dates";
 
@@ -49,13 +49,19 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/financas/l
   const visiveis = aplicarFiltrosLocais(lista.data, filtros);
   return (
     <div className="grid gap-6">
-      <LancamentoFiltros filtros={filtros} competenciaAtual={competenciaAtual} imoveis={apoio.imoveis} />
+      <LancamentoFiltros
+        filtros={filtros}
+        competenciaAtual={competenciaAtual}
+        imoveis={apoio.imoveis}
+        contas={apoio.contas}
+        categorias={apoio.categorias}
+      />
       <LancamentosLista
         lancamentos={visiveis}
         totalRecebido={lista.data.length}
         limite={LIMITE_LANCAMENTOS}
         hoje={hoje}
-        filtrosLocaisAtivos={filtros.tipo !== null || filtros.status !== null}
+        filtrosLocaisAtivos={temFiltroLocal(filtros)}
         nomes={{
           contas: new Map(apoio.contas.map((c) => [c.id, c.nome])),
           categorias: new Map(apoio.categorias.map((c) => [c.id, c.nome])),

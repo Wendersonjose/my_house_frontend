@@ -178,7 +178,7 @@ describe("apresentação de lançamentos", () => {
 
   it("lê filtros da URL e separa filtros de servidor e locais", () => {
     const f = lerFiltros({ mes: "2026-10", imovel: "7", tipo: "RECEITA", status: "XPTO" }, "2026-11");
-    expect(f).toEqual({ mes: "2026-10", imovelId: 7, tipo: "RECEITA", status: null });
+    expect(f).toEqual({ mes: "2026-10", imovelId: 7, tipo: "RECEITA", status: null, contaId: null, categoriaId: null });
     expect(lerFiltros({ mes: "todas" }, "2026-11").mes).toBeNull();
     expect(lerFiltros({ mes: "../../x", imovel: "0" }, "2026-11")).toMatchObject({ mes: "2026-11", imovelId: null });
     expect(filtrosParaQuery(f)).toBe("mes=2026-10&imovel=7&tipo=RECEITA");

@@ -169,6 +169,15 @@ export function rotear(estado, usuarioId, method, path, query, body) {
       return ok(201, lancJson(novo));
     }
   }
+  if ((m = new RegExp(`^${base}/lancamentos/([^/]+)/pagar$`).exec(path)) && method === "PATCH") {
+    const l = estado.lancamentos.find((x) => x.id === m[1]);
+    if (!l) return semCorpo(404);
+    if (!body || !/^\d{4}-\d{2}-\d{2}$/.test(String(body.dataPagamento))) return [400, JSON.stringify({ status: 400, error: "Bad Request" })];
+    // Como no backend real: cancelado → 409; efetivado tem a data regravada (BACK-002).
+    if (l.status === "CANCELADO") return semCorpo(409);
+    Object.assign(l, { status: "EFETIVADO", efetivadoEm: body.dataPagamento, atualizadoEm: hojeISO() });
+    return ok(200, lancJson(l));
+  }
   if ((m = new RegExp(`^${base}/lancamentos/([^/]+)$`).exec(path))) {
     if (!UUID.test(m[1])) return [400, JSON.stringify({ status: 400, error: "Bad Request" })];
     const l = estado.lancamentos.find((x) => x.id === m[1]);

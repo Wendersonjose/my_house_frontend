@@ -24,7 +24,7 @@ import type { Categoria, Conta, ImovelResumo, Lancamento } from "./types";
 
 export type Acesso = { accessToken: string; familiaId: string };
 
-type Metodo = "GET" | "POST" | "PUT" | "DELETE";
+type Metodo = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 async function chamar<T>(
   acesso: Acesso,
@@ -99,6 +99,13 @@ export const criarLancamento = (a: Acesso, body: unknown): Promise<ApiResult<Lan
 
 export const atualizarLancamento = (a: Acesso, id: string, body: unknown): Promise<ApiResult<Lancamento>> =>
   chamar(a, "PUT", apiPath`/familias/${a.familiaId}/financas/lancamentos/${id}`, (d) => parseLancamento(d, a.familiaId), body);
+
+/**
+ * PATCH …/pagar: marca o lançamento como EFETIVADO na data informada. Não é
+ * transferência bancária. A API responde 409 para lançamento cancelado.
+ */
+export const pagarLancamento = (a: Acesso, id: string, body: unknown): Promise<ApiResult<Lancamento>> =>
+  chamar(a, "PATCH", apiPath`/familias/${a.familiaId}/financas/lancamentos/${id}/pagar`, (d) => parseLancamento(d, a.familiaId), body);
 
 // ---------------------------------------------------------------- Imóveis (apenas consulta autorizada)
 

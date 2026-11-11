@@ -14,10 +14,11 @@ import {
   criarConta,
   criarLancamento,
   desativarCategoria,
+  pagarLancamento,
   renomearCategoria,
   type Acesso,
 } from "./api";
-import { transicaoPermitida } from "./lancamentos";
+import { motivoBloqueio } from "./lancamentos";
 import {
   categoriaCriarPayload,
   categoriaCriarSchema,
@@ -27,6 +28,8 @@ import {
   contaCriarSchema,
   lancamentoPayload,
   lancamentoSchema,
+  pagamentoPayload,
+  pagamentoSchema,
 } from "./schemas";
 
 /**
@@ -127,19 +130,13 @@ export async function salvarLancamentoAction(id: string | null, input: unknown):
   if (isFailure(a)) return a;
 
   if (id) {
-    // O PUT do backend aceita qualquer mudança de situação; o PATCH /pagar recusa
-    // cancelado (409). Aplicamos aqui, no servidor, a mesma regra do formulário:
-    // cancelado é final (inclusive contra o caminho CANCELADO → PREVISTO → EFETIVADO).
+    // O PUT do backend aceita qualquer mudança. Aplicamos aqui, no servidor, a
+    // regra do proprietário: só lançamento previsto é editado; efetivado e
+    // cancelado são finais (o PUT nem é enviado).
     const atual = await buscarLancamento(a, id);
     if (!atual.ok) return actionErrorFromApi(atual.error, { not_found: "Lançamento não encontrado nesta família." });
-    if (!transicaoPermitida(atual.data.status, parsed.data.status)) {
-      return {
-        ok: false,
-        kind: "conflict",
-        message: "Um lançamento cancelado não pode mudar de situação.",
-        fieldErrors: { status: "Lançamento cancelado não pode mudar de situação." },
-      };
-    }
+    const motivo = motivoBloqueio(atual.data.status);
+    if (motivo) return { ok: false, kind: "conflict", message: motivo, fieldErrors: { status: motivo } };
   }
 
   const body = lancamentoPayload(parsed.data);
@@ -151,4 +148,37 @@ export async function salvarLancamentoAction(id: string | null, input: unknown):
     });
   }
   redirect(`/financas/lancamentos/${result.data.id}?aviso=${id ? "editado" : "criado"}`);
+}
+
+/**
+ * Registra o pagamento (PATCH …/pagar): marca o lançamento como efetivado na
+ * data informada. Só lançamento previsto pode ser pago; a situação atual é
+ * consultada antes, porque a API regrava a data de um lançamento já pago.
+ * Nenhum sucesso é exibido quando a API recusa a operação.
+ */
+export async function pagarLancamentoAction(id: string, input: unknown): Promise<ActionResult> {
+  if (!UUID_RE.test(id)) return unavailable("Lançamento inválido.");
+  const parsed = pagamentoSchema.safeParse(input);
+  if (!parsed.success) return invalidInput(parsed.error.issues);
+  if (parsed.data.dataPagamento > currentCivilDate(new Date())) {
+    const message = "A data do pagamento não pode ser futura.";
+    return { ok: false, kind: "invalid_input", message, fieldErrors: { dataPagamento: message } };
+  }
+  const a = await acesso(`/financas/lancamentos/${id}`);
+  if (isFailure(a)) return a;
+
+  const atual = await buscarLancamento(a, id);
+  if (!atual.ok) return actionErrorFromApi(atual.error, { not_found: "Lançamento não encontrado nesta família." });
+  const motivo = motivoBloqueio(atual.data.status);
+  if (motivo) return { ok: false, kind: "conflict", message: motivo, fieldErrors: {} };
+
+  const result = await pagarLancamento(a, id, pagamentoPayload(parsed.data));
+  if (!result.ok) {
+    return actionErrorFromApi(result.error, {
+      conflict: "A API recusou o pagamento: o lançamento já foi efetivado ou está cancelado. Nada foi alterado.",
+      validation: "A API recusou a data do pagamento. Nada foi alterado.",
+      not_found: "Lançamento não encontrado nesta família.",
+    });
+  }
+  redirect(`/financas/lancamentos/${id}?aviso=pago`);
 }

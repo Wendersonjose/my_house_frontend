@@ -198,7 +198,7 @@ const springServer = createServer(async (req, res) => {
   }
 
   let corpo = {};
-  if (req.method === "POST" || req.method === "PUT") {
+  if (req.method === "POST" || req.method === "PUT" || req.method === "PATCH") {
     let texto = "";
     for await (const chunk of req) texto += chunk;
     try {

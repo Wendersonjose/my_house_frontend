@@ -21,14 +21,20 @@ export function estaVencido(l: Pick<Lancamento, "status" | "vencimento">, hoje: 
 /**
  * Filtros da listagem:
  * - `mes` e `imovelId` são enviados à API (consulta no servidor);
- * - `tipo` e `status` são aplicados pelo frontend sobre a lista recebida.
+ * - `tipo`, `status`, `contaId` e `categoriaId` são aplicados pelo frontend
+ *   sobre a lista recebida (a API não tem esses parâmetros).
  */
 export type FiltrosLancamentos = {
   mes: Competencia | null; // null = todas as competências
   imovelId: number | null;
   tipo: TipoCategoria | null;
   status: StatusLancamento | null;
+  contaId: string | null;
+  categoriaId: string | null;
 };
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const uuidOuNull = (v: string | undefined) => (v && UUID_RE.test(v) ? v.toLowerCase() : null);
 
 type Params = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : undefined);
@@ -43,7 +49,14 @@ export function lerFiltros(params: Params, competenciaAtual: Competencia): Filtr
     imovelId: imovelRaw && /^[1-9]\d{0,15}$/.test(imovelRaw) ? Number(imovelRaw) : null,
     tipo: TIPOS_CATEGORIA.includes(tipoRaw as TipoCategoria) ? (tipoRaw as TipoCategoria) : null,
     status: STATUS_LANCAMENTO.includes(statusRaw as StatusLancamento) ? (statusRaw as StatusLancamento) : null,
+    contaId: uuidOuNull(one(params.conta)),
+    categoriaId: uuidOuNull(one(params.categoria)),
   };
+}
+
+/** Há algum filtro aplicado só sobre a lista já carregada? */
+export function temFiltroLocal(f: FiltrosLancamentos): boolean {
+  return f.tipo !== null || f.status !== null || f.contaId !== null || f.categoriaId !== null;
 }
 
 export function filtrosParaQuery(f: FiltrosLancamentos): string {
@@ -52,11 +65,45 @@ export function filtrosParaQuery(f: FiltrosLancamentos): string {
   if (f.imovelId !== null) q.set("imovel", String(f.imovelId));
   if (f.tipo) q.set("tipo", f.tipo);
   if (f.status) q.set("status", f.status);
+  if (f.contaId) q.set("conta", f.contaId);
+  if (f.categoriaId) q.set("categoria", f.categoriaId);
   return q.toString();
 }
 
-export function aplicarFiltrosLocais(lista: Lancamento[], f: Pick<FiltrosLancamentos, "tipo" | "status">): Lancamento[] {
-  return lista.filter((l) => (!f.tipo || l.tipo === f.tipo) && (!f.status || l.status === f.status));
+export function aplicarFiltrosLocais(
+  lista: Lancamento[],
+  f: Partial<Pick<FiltrosLancamentos, "tipo" | "status" | "contaId" | "categoriaId">>,
+): Lancamento[] {
+  return lista.filter(
+    (l) =>
+      (!f.tipo || l.tipo === f.tipo) &&
+      (!f.status || l.status === f.status) &&
+      (!f.contaId || l.contaId.toLowerCase() === f.contaId) &&
+      (!f.categoriaId || l.categoriaId.toLowerCase() === f.categoriaId),
+  );
+}
+
+// ---------------------------------------------------------------- Regras de situação
+
+/**
+ * Regra do proprietário: só lançamento PREVISTO pode ser editado ou pago.
+ * EFETIVADO não é editado (correções dependem de ajuste ou estorno, ainda
+ * inexistentes) e CANCELADO é definitivo. A API ainda não aplica tudo isso
+ * (docs/AUDITORIA_BACKEND_PENDENCIAS.md, BACK-002); aqui a regra vale na
+ * interface e nas Server Actions.
+ */
+export const podeEditar = (status: StatusLancamento): boolean => status === "PREVISTO";
+export const podePagar = podeEditar;
+
+const MOTIVOS: Record<Exclude<StatusLancamento, "PREVISTO">, string> = {
+  EFETIVADO:
+    "Lançamento efetivado não pode ser editado nem pago de novo. Correções dependem de ajuste ou estorno, ainda não disponíveis.",
+  CANCELADO: "Lançamento cancelado é definitivo: não pode ser editado, reativado nem pago.",
+};
+
+/** Por que editar e pagar estão bloqueados (null = liberados). */
+export function motivoBloqueio(status: StatusLancamento): string | null {
+  return status === "PREVISTO" ? null : MOTIVOS[status];
 }
 
 // ---------------------------------------------------------------- Formulário

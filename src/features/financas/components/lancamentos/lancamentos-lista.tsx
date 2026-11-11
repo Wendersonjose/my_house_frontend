@@ -1,15 +1,17 @@
 import Link from "next/link";
-import { ArrowLeftRight, ChevronRight, TriangleAlert } from "lucide-react";
+import { ArrowLeftRight, ChevronRight, Info, Pencil, TriangleAlert } from "lucide-react";
 
 import { Notice } from "@/components/feedback/notice";
+import { Button } from "@/components/ui/button";
 import { StatusPanel } from "@/components/feedback/status-panel";
 import { formatCivilDate, formatCompetencia, type Competencia } from "@/lib/dates";
 import { formatBRL } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
-import { estaVencido } from "../../lancamentos";
+import { estaVencido, podeEditar } from "../../lancamentos";
 import type { Lancamento } from "../../types";
 import { StatusBadge, TipoBadge, VencidoBadge } from "./badges";
+import { PagamentoDialog } from "./pagamento-dialog";
 
 const recebidos = (n: number) => (n === 1 ? "recebido" : "recebidos");
 
@@ -59,7 +61,7 @@ export function LancamentosLista({
         <StatusPanel icon={ArrowLeftRight} title="Nenhum lançamento encontrado" role="status" headingLevel={3}>
           <p>
             {totalRecebido > 0
-              ? "Nenhum lançamento da lista corresponde ao tipo ou à situação escolhidos."
+              ? "Nenhum lançamento carregado corresponde aos filtros desta página (tipo, situação, conta ou categoria)."
               : "Não há lançamentos para o recorte consultado."}
           </p>
         </StatusPanel>
@@ -68,7 +70,7 @@ export function LancamentosLista({
           {lancamentos.map((l) => {
             const vencido = estaVencido(l, hoje);
             return (
-              <li key={l.id}>
+              <li key={l.id} className="grid">
                 <Link
                   href={`/financas/lancamentos/${l.id}`}
                   className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-3 transition-colors hover:bg-muted/50"
@@ -88,6 +90,11 @@ export function LancamentosLista({
                       <span>{nomes.categorias.get(l.categoriaId) ?? "Categoria inativa"}</span>
                       <span>{nomes.contas.get(l.contaId) ?? "Conta inativa"}</span>
                       {l.imovelId !== null ? <span>{nomes.imoveis.get(l.imovelId) ?? `Imóvel #${l.imovelId}`}</span> : null}
+                      {l.status === "EFETIVADO" && l.efetivadoEm ? (
+                        <span>
+                          {l.tipo === "RECEITA" ? "Recebido em" : "Pago em"} <span className="tabular">{formatCivilDate(l.efetivadoEm)}</span>
+                        </span>
+                      ) : null}
                     </span>
                   </div>
                   <span className="flex items-center gap-1">
@@ -104,6 +111,24 @@ export function LancamentosLista({
                     <ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" />
                   </span>
                 </Link>
+                {podeEditar(l.status) ? (
+                  <div className="flex flex-wrap gap-2 px-4 pb-3">
+                    <Button asChild variant="outline" size="sm">
+                      <Link href={`/financas/lancamentos/${l.id}/editar`} aria-label={`Editar ${l.descricao}`}>
+                        <Pencil aria-hidden="true" />
+                        Editar
+                      </Link>
+                    </Button>
+                    <PagamentoDialog
+                      id={l.id}
+                      descricao={l.descricao}
+                      valor={formatBRL(l.valor)}
+                      vencimento={formatCivilDate(l.vencimento)}
+                      hoje={hoje}
+                      variant="outline"
+                    />
+                  </div>
+                ) : null}
               </li>
             );
           })}
@@ -113,8 +138,14 @@ export function LancamentosLista({
       {lancamentos.some((l) => estaVencido(l, hoje)) ? (
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <TriangleAlert className="size-3.5 text-warning" aria-hidden="true" />
-          &quot;Vencido&quot;: lançamento previsto com vencimento anterior a hoje ({formatCivilDate(hoje)}). O registro de
-          pagamento entra no módulo Pagamentos.
+          &quot;Vencido&quot;: lançamento previsto com vencimento anterior a hoje ({formatCivilDate(hoje)}).
+        </p>
+      ) : null}
+
+      {lancamentos.some((l) => !podeEditar(l.status)) ? (
+        <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+          <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+          Editar e registrar pagamento aparecem só em lançamentos previstos. Efetivados e cancelados não podem ser alterados.
         </p>
       ) : null}
     </section>

@@ -113,12 +113,11 @@ describe("lançamento cancelado", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("permite editar outros campos de um cancelado mantendo CANCELADO", async () => {
-    const fetchMock = responder(lancamentoJson(LANC_CANCELADO), lancamentoJson(LANC_CANCELADO));
-    await expect(salvarLancamentoAction(LANC_CANCELADO, { ...VALORES, status: "CANCELADO", descricao: "Compra cancelada (estorno)" })).rejects.toMatchObject({
-      url: expect.stringContaining("aviso=editado"),
-    });
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+  it("cancelado é definitivo: nem os outros campos são editados (sem PUT)", async () => {
+    const fetchMock = responder(lancamentoJson(LANC_CANCELADO));
+    const r = await salvarLancamentoAction(LANC_CANCELADO, { ...VALORES, status: "CANCELADO", descricao: "Compra cancelada (estorno)" });
+    expect(r).toMatchObject({ ok: false, kind: "conflict" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("PREVISTO continua podendo ser efetivado pela edição", async () => {

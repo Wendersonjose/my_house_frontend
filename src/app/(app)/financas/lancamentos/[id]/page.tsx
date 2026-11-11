@@ -15,8 +15,11 @@ import { buscarCategoria, buscarLancamento, listarContas, listarImoveisAutorizad
 import { aviso } from "@/features/financas/avisos";
 import { FinancasNav } from "@/features/financas/components/financas-nav";
 import { LancamentoDetalhe } from "@/features/financas/components/lancamentos/lancamento-detalhe";
+import { PagamentoDialog } from "@/features/financas/components/lancamentos/pagamento-dialog";
 import { isUuidLike } from "@/features/financas/ids";
-import { currentCivilDate } from "@/lib/dates";
+import { motivoBloqueio } from "@/features/financas/lancamentos";
+import { currentCivilDate, formatCivilDate } from "@/lib/dates";
+import { formatBRL } from "@/lib/money";
 
 export const metadata: Metadata = { title: "Lançamento · Finanças" };
 
@@ -41,6 +44,8 @@ async function Conteudo({ params, searchParams }: PageProps<"/financas/lancament
     l.imovelId !== null ? listarImoveisAutorizados(scope.accessToken) : Promise.resolve(null),
   ]);
   const mensagem = aviso(query.aviso);
+  const bloqueio = motivoBloqueio(l.status);
+  const hoje = currentCivilDate(new Date());
 
   return (
     <div className="grid gap-4">
@@ -52,17 +57,29 @@ async function Conteudo({ params, searchParams }: PageProps<"/financas/lancament
             Voltar para a lista
           </Link>
         </Button>
-        <Button asChild size="sm">
-          <Link href={`/financas/lancamentos/${l.id}/editar`}>
-            <Pencil aria-hidden="true" />
-            Editar
-          </Link>
-        </Button>
+        {bloqueio === null ? (
+          <>
+            <Button asChild variant="outline" size="sm">
+              <Link href={`/financas/lancamentos/${l.id}/editar`}>
+                <Pencil aria-hidden="true" />
+                Editar
+              </Link>
+            </Button>
+            <PagamentoDialog
+              id={l.id}
+              descricao={l.descricao}
+              valor={formatBRL(l.valor)}
+              vencimento={formatCivilDate(l.vencimento)}
+              hoje={hoje}
+            />
+          </>
+        ) : null}
       </div>
+      {bloqueio ? <Notice tone="info">{bloqueio}</Notice> : null}
       <LancamentoDetalhe
         lancamento={l}
         usuarioAtualId={scope.user.id}
-        hoje={currentCivilDate(new Date())}
+        hoje={hoje}
         contaNome={contas.ok ? (contas.data.find((c) => c.id === l.contaId)?.nome ?? null) : null}
         categoriaNome={categoria.ok ? `${categoria.data.nome}${categoria.data.ativa ? "" : " (desativada)"}` : null}
         imovelNome={imoveis && imoveis.ok ? (imoveis.data.find((i) => i.id === l.imovelId)?.descricao ?? null) : null}

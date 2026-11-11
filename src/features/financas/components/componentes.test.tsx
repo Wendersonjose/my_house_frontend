@@ -12,6 +12,7 @@ vi.mock("../actions", () => ({
   desativarCategoriaAction: vi.fn(),
   criarContaAction: vi.fn(),
   salvarLancamentoAction: vi.fn(),
+  pagarLancamentoAction: vi.fn(),
 }));
 vi.mock("@/features/auth/actions", () => ({ sair: vi.fn() }));
 
@@ -271,18 +272,22 @@ describe("LancamentosLista e detalhe", () => {
 
   it("mostra vencidos, valores e o limite do servidor", () => {
     render(<LancamentosLista lancamentos={lancamentos} totalRecebido={500} limite={500} nomes={nomes} hoje="2026-11-06" filtrosLocaisAtivos={false} />);
-    const luz = screen.getByRole("link", { name: /Conta de luz/ });
+    const luz = screen.getByRole("link", { name: /^Conta de luz/ });
     expect(text(luz)).toContain("Vencido");
     expect(text(luz)).toContain("R$ 189,90");
     expect(text(luz)).toContain("Apartamento fictício");
     expect(screen.getByText(/no máximo 500 lançamentos/)).toBeInTheDocument();
     expect(luz).toHaveAttribute("href", `/financas/lancamentos/${lancamentos[0].id}`);
+    // Ações só para previstos: editar e registrar pagamento.
+    expect(screen.getAllByRole("link", { name: /^Editar / })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: /^Registrar pagamento de / })).toHaveLength(1);
+    expect(screen.getByText(/Efetivados e cancelados não podem ser alterados/)).toBeInTheDocument();
   });
 
   it("indica filtro local e estado vazio", () => {
     render(<LancamentosLista lancamentos={[]} totalRecebido={3} limite={500} nomes={nomes} hoje="2026-11-06" filtrosLocaisAtivos />);
     expect(screen.getByText("0 de 3 recebidos da API (filtro local aplicado)")).toBeInTheDocument();
-    expect(screen.getByText(/Nenhum lançamento da lista corresponde/)).toBeInTheDocument();
+    expect(screen.getByText(/Nenhum lançamento carregado corresponde/)).toBeInTheDocument();
   });
 
   it("detalhe separa datas e identifica autoria sem nomes inventados", () => {

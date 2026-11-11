@@ -107,7 +107,7 @@ branch ou commit do backend foi criado ou alterado.
 | Contas | GET · POST | `/familias/{familiaId}/financas/contas` | `DadosCadastroConta { nome, tipo, saldoInicial?, dataSaldoInicial? }` | `DadosDetalhamentoConta { id, nome, tipo, saldoInicial, dataSaldoInicial, ativa }` | JWT + vínculo; titular = autor (não vem no DTO) | **Integrado** (sem detalhe, edição ou exclusão no contrato) |
 | Lançamentos | GET | `/familias/{familiaId}/financas/lancamentos?mes=AAAA-MM&imovelId=` | — | `DadosDetalhamentoLancamento[]` (no máximo 500, sem paginação) | JWT + vínculo | **Integrado** |
 | Lançamentos | POST · GET · PUT | `…/lancamentos` · `…/{id}` | `DadosCadastroLancamento { contaId, categoriaId, tipo, descricao ≤240, valor ≥0,01, competencia, vencimento, status, efetivadoEm?, imovelId?, observacao? }` | detalhe (com `autorUsuarioId`, `responsavelUsuarioId`, `criadoEm`, `atualizadoEm`) | JWT + vínculo; `efetivadoEm` obrigatório só em EFETIVADO | **Integrado** |
-| Pagamentos | PATCH | `…/lancamentos/{id}/pagar` | `DadosPagamentoLancamento { dataPagamento }` | detalhe | JWT + vínculo; 409 se CANCELADO | Entrega E |
+| Pagamentos | PATCH | `…/lancamentos/{id}/pagar` | `DadosPagamentoLancamento { dataPagamento }` | detalhe | JWT + vínculo; 409 se CANCELADO | **Integrado**: confirmação com data, só para PREVISTO |
 | Documentos | POST (multipart) | `/familias/{familiaId}/documentos` | `arquivo`, `tipoDocumento` (`[A-Z][A-Z0-9_]{0,39}`), `descricao ≤255`, exatamente um de `imovelId` ou `lancamentoId` | `DadosDetalhamentoDocumento` | JWT + vínculo; PDF/JPG/PNG ≤10 MB, com verificação de assinatura | **Bloqueado** (payload Vercel e CORS) |
 | Documentos | GET · GET · PUT · DELETE | `…/documentos` · `…/{documentoId}` | PUT: `DadosAtualizacaoDocumento { tipoDocumento, descricao }` | metadados · DELETE lógico (204) | JWT + vínculo | Entrega E |
 | Documentos | GET | `…/documentos/{documentoId}/download` | — | bytes, `Content-Disposition: attachment`, `no-store` | JWT + vínculo | Entrega E (via servidor Next) |
@@ -133,7 +133,7 @@ saem **sem mensagem**, por causa de `include-message=never`. O frontend trata to
 | **C** | Gestão financeira: categorias, contas e lançamentos (filtros, formulários, detalhe, edição, desativação com confirmação) | **Concluída na branch `feat/gestao-financeira-frontend`** |
 | B | Imóveis: listagem e detalhe autorizados, cadastro na família (ADMIN), atualização parcial | Aguardando autorização |
 | D | Dashboard: gráficos e comparação entre competências com dados do resumo | Aguardando autorização |
-| E | Pagamentos (`/pagar`), agenda de vencimentos, documentos (metadados, download e exclusão lógica) | Aguardando autorização |
+| E | Agenda de vencimentos, documentos (metadados, download e exclusão lógica) | Aguardando autorização |
 
 Todas as telas com escopo de família passam por `requireFamilyScope` (páginas) ou `resolveFamilyAccess` (Server
 Actions). Sem o endpoint de descoberta, a produção mostra "Família ainda não identificada" e não consulta nem altera dados.
@@ -145,7 +145,7 @@ Actions). Sem o endpoint de descoberta, a produção mostra "Família ainda não
 | `/financas` | Visão geral e situação dos recursos | — |
 | `/financas/categorias` | Lista ativas por tipo; cria; renomeia (diálogo); desativa com confirmação | `GET·POST …/categorias`, `PUT·DELETE …/categorias/{id}` |
 | `/financas/contas` | Lista ativas (saldo **inicial**, não saldo atual); cria | `GET·POST …/contas` |
-| `/financas/lancamentos` | Lista com filtros: competência e imóvel **na API**; tipo e situação **nesta página**; destaca vencidos | `GET …/lancamentos?mes=&imovelId=`, `GET /imoveis` |
+| `/financas/lancamentos` | Lista com filtros: competência e imóvel **na API**; tipo, situação, conta e categoria **nesta página**; destaca vencidos | `GET …/lancamentos?mes=&imovelId=`, `GET /imoveis` |
 | `/financas/lancamentos/novo` | Formulário completo; pede contas e categorias antes | `POST …/lancamentos` |
 | `/financas/lancamentos/{id}` | Detalhe: competência, vencimento, efetivação, autoria e auditoria | `GET …/lancamentos/{id}`, `GET …/categorias/{id}`, `GET …/contas` |
 | `/financas/lancamentos/{id}/editar` | Edição pelo DTO completo (PUT) | `GET·PUT …/lancamentos/{id}` |
@@ -158,10 +158,14 @@ Regras aplicadas:
   (`JSON.rawJSON`), sem ponto flutuante. Competência vai como `AAAA-MM-01`, e datas como `AAAA-MM-DD`.
 - A categoria do lançamento é filtrada pelo tipo, e trocar o tipo limpa a categoria incompatível. A data de pagamento só
   aparece em EFETIVADO e é rotulada como registro informado, não como confirmação bancária.
-- Lançamento CANCELADO **não muda de situação** (nem para EFETIVADO, nem para PREVISTO), o que fecha o caminho
-  CANCELADO → PREVISTO → EFETIVADO. A regra vale no formulário **e** na Server Action, que consulta a situação atual
-  antes do `PUT`. O `PUT` do backend aceita qualquer transição, e o `PATCH /pagar` responde 409 para cancelado. A
-  reativação depende de decisão de negócio (ver `docs/AUDITORIA_BACKEND_PENDENCIAS.md`, BACK-002).
+- **Só lançamento PREVISTO pode ser editado ou pago.** EFETIVADO não é editado (correções dependem de ajuste ou
+  estorno, ainda inexistentes) e CANCELADO é definitivo (não é reativado nem pago). A regra vale na interface **e**
+  nas Server Actions, que consultam a situação atual antes do `PUT` e do `PATCH /pagar`. A API ainda **não** aplica
+  tudo isso: o `PUT` aceita qualquer transição e o `/pagar` regrava a data de um lançamento já pago (BACK-002 em
+  `docs/AUDITORIA_BACKEND_PENDENCIAS.md`). A proteção só fica completa quando o backend aplicar a mesma regra.
+- Registrar pagamento abre uma confirmação com descrição, valor, vencimento e data do pagamento (até hoje, horário
+  de Brasília). Significa marcar o lançamento como efetivado; não é transferência bancária. Recusas da API (409, 400)
+  aparecem no diálogo e nada é exibido como sucesso.
 - A desativação de categoria é tratada como **lógica** (sem reativação na API) e exige confirmação. Não existe DELETE de
   lançamento: o cancelamento é feito pela situação CANCELADO.
 - Autor e responsável aparecem como "Você" ou "Outro membro da família", porque a API só devolve UUIDs.
@@ -260,6 +264,24 @@ scripts/
 - O localStorage guarda só a preferência de tema (`minha-casa-tema`).
 - 401 leva a "sessão expirada" com novo login. 403 mostra "sem acesso a esta família" e mantém o usuário logado.
 
+## Integração real de lançamentos (11/11/2026)
+
+Contratos conferidos no OpenAPI publicado (`/v3/api-docs` do Railway, 23 operações):
+
+| Recurso | Operações publicadas | Situação no frontend |
+| --- | --- | --- |
+| Famílias | **`GET /familias/minhas` não existe** | **Bloqueado**: sem descoberta de família, as telas financeiras ficam indisponíveis em produção |
+| Categorias | `GET·POST …/categorias`, `GET·PUT·DELETE …/{id}` | Integrado |
+| Contas | `GET·POST …/contas` | Integrado |
+| Lançamentos | `GET·POST …/lancamentos` (`mes`, `imovelId`), `GET·PUT …/{id}` | Integrado |
+| Pagamento | `PATCH …/lancamentos/{id}/pagar` (`dataPagamento`) | Integrado |
+| Imóveis | `GET /imoveis`, `GET·PATCH /imoveis/{id}`, `POST /familias/{id}/imoveis` | Só consulta, para filtro e associação |
+| Resumo | `GET …/financas/resumo` | Integrado (painel) |
+
+O OpenAPI não declara esquema de segurança nem respostas de erro; as regras de JWT, vínculo e códigos 400/403/404/409
+foram confirmadas no código do backend (`main`). "Integrado" significa que o frontend chama o endpoint real pelo
+cliente Spring; os fluxos foram exercitados com `fetch` simulado e com a API simulada local, **não** contra o Railway.
+
 ## Revisão da Entrega C (11/11/2026)
 
 | Verificação | Resultado |
@@ -301,7 +323,7 @@ Usuários do modo simulado (senha `senha-ficticia-123`, válidos apenas nos serv
    desative com confirmação.
 10. Em `/financas/contas`, tente o saldo `12.34` (erro) e crie com `-1.234,50`. Confira o valor exato na tabela.
 11. Em `/financas/lancamentos`, veja o "Vencido". Filtre por todas as competências + Cancelado e por imóvel. Crie um
-    lançamento efetivado, edite o valor e abra o cancelado (sem a opção Efetivado).
+    lançamento efetivado, edite um previsto, registre o pagamento dele e confirme que efetivado e cancelado não oferecem edição nem pagamento.
 
 Para a integração real, troque `.env.local` pelos valores do projeto e use `npm run dev`. Repita os passos 1 a 4
 com um usuário vinculado e o passo 6 com um usuário sem vínculo.

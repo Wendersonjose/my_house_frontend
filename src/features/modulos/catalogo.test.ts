@@ -38,6 +38,7 @@ describe("catálogo de módulos", () => {
       "financas: Categorias: listar, criar, renomear e desativar",
       "financas: Contas: listar e criar",
       "financas: Lançamentos: listar por competência/imóvel, criar, detalhar e editar",
+      "pagamentos: Registrar pagamento de lançamento (data de pagamento)",
       "configuracoes: Tema claro, escuro ou do sistema",
       "configuracoes: Sessão e saída da conta",
     ]);

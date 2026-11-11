@@ -11,21 +11,29 @@ import {
   ROTULO_TIPO_CATEGORIA,
   STATUS_LANCAMENTO,
   TIPOS_CATEGORIA,
+  type Categoria,
+  type Conta,
   type ImovelResumo,
 } from "../../types";
 
 /**
  * Formulário GET (funciona sem JavaScript). Competência e imóvel são
- * filtros da API; tipo e situação são aplicados nesta página sobre a lista
- * recebida, e isso fica indicado na interface.
+ * filtros da API; tipo, situação, conta e categoria são aplicados nesta
+ * página sobre a lista recebida, e isso fica indicado na interface. A URL
+ * leva apenas identificadores, nunca valores ou descrições.
  */
 export function LancamentoFiltros({
   filtros,
   competenciaAtual,
   imoveis,
+  contas,
+  categorias,
 }: {
   filtros: FiltrosLancamentos;
   competenciaAtual: Competencia;
+  /** Contas e categorias ativas (as inativas não são listadas pela API). */
+  contas: Conta[];
+  categorias: Categoria[];
   /** null = não foi possível consultar os imóveis autorizados. */
   imoveis: ImovelResumo[] | null;
 }) {
@@ -34,7 +42,7 @@ export function LancamentoFiltros({
 
   return (
     <form method="get" action="/financas/lancamentos" className="grid gap-3 rounded-xl border bg-card p-4" aria-label="Filtros de lançamentos">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <div className="grid gap-1.5">
           <label htmlFor="filtro-mes" className="text-sm font-medium">
             Competência <span className="text-xs font-normal text-muted-foreground">(API)</span>
@@ -103,6 +111,34 @@ export function LancamentoFiltros({
             ))}
           </select>
         </div>
+
+        <div className="grid gap-1.5">
+          <label htmlFor="filtro-conta" className="text-sm font-medium">
+            Conta <span className="text-xs font-normal text-muted-foreground">(nesta página)</span>
+          </label>
+          <select id="filtro-conta" name="conta" defaultValue={filtros.contaId ?? ""} className={selectClass}>
+            <option value="">Todas as contas</option>
+            {contas.map((c) => (
+              <option key={c.id} value={c.id.toLowerCase()}>
+                {c.nome}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="grid gap-1.5">
+          <label htmlFor="filtro-categoria" className="text-sm font-medium">
+            Categoria <span className="text-xs font-normal text-muted-foreground">(nesta página)</span>
+          </label>
+          <select id="filtro-categoria" name="categoria" defaultValue={filtros.categoriaId ?? ""} className={selectClass}>
+            <option value="">Todas as categorias</option>
+            {categorias.map((c) => (
+              <option key={c.id} value={c.id.toLowerCase()}>
+                {c.nome} ({ROTULO_TIPO_CATEGORIA[c.tipo]})
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -113,9 +149,10 @@ export function LancamentoFiltros({
         <Button asChild variant="ghost" size="sm" className="h-9">
           <Link href="/financas/lancamentos">Limpar</Link>
         </Button>
-        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <Info className="size-3.5" aria-hidden="true" />
-          Competência e imóvel são consultados na API; tipo e situação filtram a lista já carregada.
+        <p className="flex min-w-0 basis-full items-start gap-1.5 text-xs text-muted-foreground">
+          <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+          Competência e imóvel são consultados na API. Tipo, situação, conta e categoria filtram só os lançamentos já
+          carregados nesta consulta.
         </p>
       </div>
     </form>

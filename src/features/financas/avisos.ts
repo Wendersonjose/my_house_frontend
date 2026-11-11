@@ -6,6 +6,7 @@ export const AVISOS = {
   "categoria-desativada": "Categoria desativada. Ela deixa de aparecer em novos lançamentos; os lançamentos existentes foram mantidos.",
   criado: "Lançamento criado.",
   editado: "Alterações salvas.",
+  pago: "Pagamento registrado. O lançamento foi marcado como efetivado.",
 } as const;
 
 export type CodigoAviso = keyof typeof AVISOS;

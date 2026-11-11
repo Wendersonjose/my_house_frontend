@@ -148,3 +148,10 @@ export function lancamentoPayload(v: z.output<typeof lancamentoSchema>) {
     observacao: v.observacao,
   };
 }
+
+// ---------------------------------------------------------------- Pagamento
+
+export const pagamentoSchema = z.object({ dataPagamento: dataCivil("Informe a data do pagamento.") });
+
+/** DadosPagamentoLancamento (PATCH …/lancamentos/{id}/pagar). */
+export const pagamentoPayload = (v: z.output<typeof pagamentoSchema>) => ({ dataPagamento: v.dataPagamento });

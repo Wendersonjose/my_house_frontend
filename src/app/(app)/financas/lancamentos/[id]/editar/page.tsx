@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { ApiErrorState } from "@/components/feedback/api-error-state";
+import { Notice } from "@/components/feedback/notice";
 import { PageHeader } from "@/components/layout/page-header";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SessionExpiredAction } from "@/features/auth/components/session-expired-action";
 import { requireFamilyScope } from "@/features/familia/scope";
@@ -11,7 +14,7 @@ import { buscarLancamento } from "@/features/financas/api";
 import { FinancasNav } from "@/features/financas/components/financas-nav";
 import { LancamentoForm } from "@/features/financas/components/lancamentos/lancamento-form";
 import { isUuidLike } from "@/features/financas/ids";
-import { valoresIniciais } from "@/features/financas/lancamentos";
+import { motivoBloqueio, valoresIniciais } from "@/features/financas/lancamentos";
 import { carregarDadosApoio } from "@/features/financas/loaders";
 import { currentCompetencia } from "@/lib/dates";
 
@@ -34,6 +37,17 @@ async function Conteudo({ params }: { params: PageProps<"/financas/lancamentos/[
   }
 
   const l = lancamento.data;
+  const bloqueio = motivoBloqueio(l.status);
+  if (bloqueio) {
+    return (
+      <div className="grid justify-items-start gap-3">
+        <Notice tone="info">{bloqueio}</Notice>
+        <Button asChild variant="outline" size="sm">
+          <Link href={`/financas/lancamentos/${l.id}`}>Voltar para o lançamento</Link>
+        </Button>
+      </div>
+    );
+  }
   const inicial = valoresIniciais(l, currentCompetencia(new Date()));
   const avisos: string[] = [];
   // O PUT exige conta e categoria ativas; referências inativas precisam ser trocadas.
@@ -64,7 +78,7 @@ async function Conteudo({ params }: { params: PageProps<"/financas/lancamentos/[
 export default function EditarLancamentoPage({ params }: PageProps<"/financas/lancamentos/[id]/editar">) {
   return (
     <div className="grid gap-6">
-      <PageHeader title="Editar lançamento" description="O registro de pagamento pela data efetiva entra no módulo Pagamentos." />
+      <PageHeader title="Editar lançamento" description="Só lançamentos previstos podem ser editados. Para marcar como pago, use Registrar pagamento no detalhe." />
       <FinancasNav atual="lancamentos" />
       <Suspense
         fallback={

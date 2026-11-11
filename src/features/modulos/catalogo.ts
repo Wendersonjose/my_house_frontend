@@ -153,9 +153,8 @@ export const MODULOS: Modulo[] = [
     recursos: [
       {
         nome: "Registrar pagamento de lançamento (data de pagamento)",
-        status: "proxima-entrega",
+        status: "disponivel",
         endpoint: `PATCH ${F}/financas/lancamentos/{id}/pagar`,
-        entrega: "E",
       },
       {
         nome: "Agenda de vencimentos",

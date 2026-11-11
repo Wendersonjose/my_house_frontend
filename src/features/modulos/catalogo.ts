@@ -10,7 +10,7 @@ import {
 
 /**
  * Catálogo dos módulos e da situação de cada recurso, com base na auditoria
- * do backend (meu-imovel-api, `main` = c3e9482, código idêntico a bd83d09).
+ * do backend (my_house_api, `main` = 994ab47, auditada em 10/11/2026).
  *
  * - "disponivel": interface entregue e integrada ao contrato real.
  * - "proxima-entrega": o contrato existe no código do backend; a interface
@@ -81,23 +81,20 @@ export const MODULOS: Modulo[] = [
     escopoFamilia: false,
     recursos: [
       {
-        nome: "Listar e detalhar imóveis",
-        status: "bloqueado",
-        endpoint: "GET /imoveis · GET /imoveis/{id}",
-        motivo: "As consultas são globais (findAll/findById), sem escopo por família. Não serão ativadas com dados reais até a autorização ser comprovada.",
-      },
-      {
-        nome: "Cadastrar e editar imóvel (formulários)",
+        nome: "Listar e detalhar imóveis autorizados",
         status: "proxima-entrega",
-        endpoint: "POST /imoveis · PATCH /imoveis/{id}",
+        endpoint: "GET /imoveis · GET /imoveis/{id}",
         entrega: "B",
-        motivo: "Interface preparada sem ativar consultas globais em produção.",
+        motivo: "A API devolve apenas imóveis de famílias em que o usuário é membro ativo.",
       },
       {
-        nome: "Vincular imóvel à família",
-        status: "bloqueado",
-        motivo: "A tabela fin_imovel_familia existe, mas não há endpoint para criar o vínculo.",
+        nome: "Cadastrar imóvel na família",
+        status: "proxima-entrega",
+        endpoint: "POST /familias/{familiaId}/imoveis",
+        entrega: "B",
+        motivo: "Exige papel ADMIN na família; o frontend ainda não consegue saber o papel antes de tentar (sem endpoint de membros).",
       },
+      { nome: "Atualização parcial", status: "proxima-entrega", endpoint: "PATCH /imoveis/{id}", entrega: "B" },
     ],
   },
   {
@@ -110,11 +107,10 @@ export const MODULOS: Modulo[] = [
     recursos: [
       {
         nome: "Categorias: listar, criar, renomear e desativar",
-        status: "proxima-entrega",
+        status: "disponivel",
         endpoint: `GET·POST ${F}/financas/categorias · GET·PUT·DELETE …/{id}`,
-        entrega: "C",
       },
-      { nome: "Contas: listar e criar", status: "proxima-entrega", endpoint: `GET·POST ${F}/financas/contas`, entrega: "C" },
+      { nome: "Contas: listar e criar", status: "disponivel", endpoint: `GET·POST ${F}/financas/contas` },
       {
         nome: "Contas: detalhar, editar ou desativar",
         status: "bloqueado",
@@ -122,9 +118,13 @@ export const MODULOS: Modulo[] = [
       },
       {
         nome: "Lançamentos: listar por competência/imóvel, criar, detalhar e editar",
-        status: "proxima-entrega",
-        endpoint: `GET·POST ${F}/financas/lancamentos?mes=AAAA-MM · GET·PUT …/{id}`,
-        entrega: "C",
+        status: "disponivel",
+        endpoint: `GET·POST ${F}/financas/lancamentos?mes=AAAA-MM&imovelId= · GET·PUT …/{id}`,
+      },
+      {
+        nome: "Nomes de autor e responsável",
+        status: "bloqueado",
+        motivo: "O DTO traz apenas UUIDs e não há endpoint de membros; a interface mostra \"Você\" ou \"Outro membro da família\".",
       },
       {
         nome: "Excluir lançamento",
@@ -153,9 +153,8 @@ export const MODULOS: Modulo[] = [
     recursos: [
       {
         nome: "Registrar pagamento de lançamento (data de pagamento)",
-        status: "proxima-entrega",
+        status: "disponivel",
         endpoint: `PATCH ${F}/financas/lancamentos/{id}/pagar`,
-        entrega: "E",
       },
       {
         nome: "Agenda de vencimentos",

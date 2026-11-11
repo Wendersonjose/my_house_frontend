@@ -4,9 +4,10 @@ Aplicativo privado para acompanhar a compra de um imóvel, sua documentação e 
 Cada pessoa entra com a própria conta; membros ativos da mesma família consultam a visão compartilhada, e o Spring
 decide autoria e acesso.
 
-> **Situação:** login, resumo mensal e **Entrega A** (fundação dos módulos) concluídos. Imóveis, finanças, pagamentos e
-> documentos já têm páginas com a situação de cada recurso. As telas de dados entram nas Entregas B a E. Veja
-> [Auditoria de contratos](#auditoria-de-contratos-06112026) e [Progresso](#progresso-das-entregas).
+> **Situação:** login, resumo mensal, Entrega A (fundação dos módulos) e **Gestão financeira** (categorias, contas e
+> lançamentos) concluídos. Imóveis, dashboard, pagamentos e documentos aguardam autorização. Em produção as telas
+> com escopo de família seguem bloqueadas até existir a descoberta de famílias. Veja
+> [Auditoria de contratos](#auditoria-de-contratos-10112026) e [Progresso](#progresso-das-entregas).
 
 ## Stack
 
@@ -20,6 +21,7 @@ decide autoria e acesso.
 | Estilo | Tailwind CSS 4, shadcn/ui (base Radix), Lucide |
 | Tema | next-themes (claro, escuro, sistema) |
 | Autenticação | Supabase Auth via `@supabase/ssr` 0.12.7 e `@supabase/supabase-js` 2.119.0 |
+| Formulários | React Hook Form 7.91 + Zod 4.6 (`@hookform/resolvers` 7), schemas compartilhados com as Server Actions |
 | Testes | Vitest 5 + Testing Library + jsdom |
 
 O parse do JSON da API usa o texto-fonte dos números (`JSON.parse` com `context.source`), recurso do V8 disponível a
@@ -81,32 +83,37 @@ Sem configuração, a interface mostra um estado explícito ("Autenticação nã
 | `npm test` | Vitest (unidade e componentes, com fixtures fictícias) |
 | `npm run dev:mock` | `next dev` na porta 3100 contra **servidores simulados** (ver abaixo) |
 
-## Auditoria de contratos (06/11/2026)
+## Auditoria de contratos (10/11/2026)
 
-Feita em modo leitura no `meu-imovel-api`:
+Feita em modo leitura no backend (`Wendersonjose/my_house_api`, diretório local `meu-imovel-api`), por um clone
+somente leitura da `main` em `994ab47` (merge de `fix/autorizacao-imoveis-por-familia`, `a541b94`). Nenhum arquivo,
+branch ou commit do backend foi criado ou alterado.
 
-- A `main` remota (`c3e9482`) é o merge de `feature/modulo-financas-casal` (`bd83d09`), sem diferença de arquivos. A
-  branch `fix/autorizacao-imoveis-por-familia` ainda não tem commits próprios.
+- Desde a auditoria anterior (`c3e9482`), mudaram apenas os imóveis: consultas autorizadas por usuário
+  (`findAllAutorizados`/`findByIdAutorizado`), cadastro em `POST /familias/{familiaId}/imoveis` com papel ADMIN
+  (`verificarAdministrador`) e vínculo em `fin_imovel_familia`. Controllers, DTOs e services financeiros não mudaram.
+- `GET /familias/minhas` **não existe**. Nenhuma rota equivalente foi criada no frontend.
 - A matriz abaixo descreve o **código**. Não foi possível provar quais rotas estão publicadas no Railway: sem JWT, a
   API responde 401 a qualquer caminho, inclusive aos inexistentes. O OpenAPI fica desligado fora do perfil `dev`, e o
   preflight CORS também volta 401. Nenhuma requisição autenticada ou de escrita foi feita em produção.
 - Todas as rotas exigem JWT. As rotas `/familias/{familiaId}/…` verificam vínculo ativo em `fin_membro`
-  (`AutorizacaoFamiliaService`, 403 sem corpo). `/imoveis` só exige autenticação.
+  (`AutorizacaoFamiliaService`, 403 sem corpo). `GET /imoveis` filtra pelos vínculos ativos do usuário do JWT.
 
 | Módulo | Método | Endpoint real | Entrada | Saída | Autorização | Status no frontend |
 |---|---|---|---|---|---|---|
 | Resumo | GET | `/familias/{familiaId}/financas/resumo` | — | `DadosResumoCompetencia[]` | JWT + vínculo | **Integrado** (precisa de família) |
-| Categorias | GET · POST | `/familias/{familiaId}/financas/categorias` | `DadosCadastroCategoria { nome ≤100, tipo RECEITA ou DESPESA }` | `DadosDetalhamentoCategoria { id, nome, tipo, ativa }` | JWT + vínculo | Entrega C |
-| Categorias | GET · PUT · DELETE | `…/categorias/{id}` | PUT: `DadosAtualizacaoCategoria { nome }` | detalhe · DELETE = desativa (204) | JWT + vínculo | Entrega C |
-| Contas | GET · POST | `/familias/{familiaId}/financas/contas` | `DadosCadastroConta { nome, tipo, saldoInicial?, dataSaldoInicial? }` | `DadosDetalhamentoConta { id, nome, tipo, saldoInicial, dataSaldoInicial, ativa }` | JWT + vínculo | Entrega C (sem detalhe, edição ou exclusão) |
-| Lançamentos | GET | `/familias/{familiaId}/financas/lancamentos?mes=AAAA-MM&imovelId=` | — | `DadosDetalhamentoLancamento[]` | JWT + vínculo | Entrega C |
-| Lançamentos | POST · GET · PUT | `…/lancamentos` · `…/{id}` | `DadosCadastroLancamento { contaId, categoriaId, tipo, descricao ≤240, valor ≥0,01, competencia, vencimento, status, efetivadoEm?, imovelId?, observacao? }` | detalhe (com `autorUsuarioId`, `responsavelUsuarioId`, `criadoEm`, `atualizadoEm`) | JWT + vínculo; `efetivadoEm` obrigatório só em EFETIVADO | Entrega C |
-| Pagamentos | PATCH | `…/lancamentos/{id}/pagar` | `DadosPagamentoLancamento { dataPagamento }` | detalhe | JWT + vínculo; 409 se CANCELADO | Entrega E |
+| Categorias | GET · POST | `/familias/{familiaId}/financas/categorias` | `DadosCadastroCategoria { nome ≤100, tipo RECEITA ou DESPESA }` | `DadosDetalhamentoCategoria { id, nome, tipo, ativa }` | JWT + vínculo | **Integrado** |
+| Categorias | GET · PUT · DELETE | `…/categorias/{id}` | PUT: `DadosAtualizacaoCategoria { nome }` | detalhe · DELETE = desativa (204) | JWT + vínculo; nome duplicado (inclusive inativa) → 409 | **Integrado** |
+| Contas | GET · POST | `/familias/{familiaId}/financas/contas` | `DadosCadastroConta { nome, tipo, saldoInicial?, dataSaldoInicial? }` | `DadosDetalhamentoConta { id, nome, tipo, saldoInicial, dataSaldoInicial, ativa }` | JWT + vínculo; titular = autor (não vem no DTO) | **Integrado** (sem detalhe, edição ou exclusão no contrato) |
+| Lançamentos | GET | `/familias/{familiaId}/financas/lancamentos?mes=AAAA-MM&imovelId=` | — | `DadosDetalhamentoLancamento[]` (no máximo 500, sem paginação) | JWT + vínculo | **Integrado** |
+| Lançamentos | POST · GET · PUT | `…/lancamentos` · `…/{id}` | `DadosCadastroLancamento { contaId, categoriaId, tipo, descricao ≤240, valor ≥0,01, competencia, vencimento, status, efetivadoEm?, imovelId?, observacao? }` | detalhe (com `autorUsuarioId`, `responsavelUsuarioId`, `criadoEm`, `atualizadoEm`) | JWT + vínculo; `efetivadoEm` obrigatório só em EFETIVADO | **Integrado** |
+| Pagamentos | PATCH | `…/lancamentos/{id}/pagar` | `DadosPagamentoLancamento { dataPagamento }` | detalhe | JWT + vínculo; 409 se CANCELADO | **Integrado**: confirmação com data, só para PREVISTO |
 | Documentos | POST (multipart) | `/familias/{familiaId}/documentos` | `arquivo`, `tipoDocumento` (`[A-Z][A-Z0-9_]{0,39}`), `descricao ≤255`, exatamente um de `imovelId` ou `lancamentoId` | `DadosDetalhamentoDocumento` | JWT + vínculo; PDF/JPG/PNG ≤10 MB, com verificação de assinatura | **Bloqueado** (payload Vercel e CORS) |
 | Documentos | GET · GET · PUT · DELETE | `…/documentos` · `…/{documentoId}` | PUT: `DadosAtualizacaoDocumento { tipoDocumento, descricao }` | metadados · DELETE lógico (204) | JWT + vínculo | Entrega E |
 | Documentos | GET | `…/documentos/{documentoId}/download` | — | bytes, `Content-Disposition: attachment`, `no-store` | JWT + vínculo | Entrega E (via servidor Next) |
-| Imóveis | GET · GET | `/imoveis` · `/imoveis/{id}` | — | `DadosDetalhamentoImovel` (id Long, dados cartoriais, valores, datas, `createdAt`/`updatedAt`) | **Somente JWT; consulta global** | **Bloqueado** para dados reais |
-| Imóveis | POST · PATCH | `/imoveis` · `/imoveis/{id}` | `DadosCadastroImovel { descricao*, valorImovel*, … }` · `DadosAtualizacaoImovel` (parcial) | detalhe · 409 em CNM ou matrícula+cartório duplicados | Somente JWT | Entrega B, sem consultas globais em produção |
+| Imóveis | GET · GET | `/imoveis` · `/imoveis/{id}` | — | `DadosDetalhamentoImovel` (id Long, sem `familiaId`) | JWT; apenas imóveis de famílias em que o usuário é membro ativo | Consulta usada só no filtro e no campo de imóvel dos lançamentos; telas na Entrega B |
+| Imóveis | POST | `/familias/{familiaId}/imoveis` | `DadosCadastroImovel { descricao*, valorImovel*, … }` | detalhe · 409 em CNM ou matrícula+cartório duplicados | JWT + papel ADMIN ativo (403 sem corpo) | Entrega B |
+| Imóveis | PATCH | `/imoveis/{id}` | `DadosAtualizacaoImovel` (parcial) | detalhe | JWT; imóvel autorizado ao usuário | Entrega B |
 | Famílias e membros | — | inexistente | — | — | — | **Bloqueado** (em desenvolvimento no backend) |
 | Orçamentos | — | inexistente (há tabela `fin_orcamento` e view) | — | — | — | **Bloqueado** |
 | Transferências | — | inexistente (há tabela `fin_transferencia`) | — | — | — | **Bloqueado** |
@@ -122,14 +129,54 @@ saem **sem mensagem**, por causa de `include-message=never`. O frontend trata to
 |---|---|---|
 | Etapa 1 | Login, sessão, resumo mensal | Concluída |
 | Login | Mostrar/ocultar senha | Concluída (na `main`) |
-| **A** | Navegação dos seis módulos, layouts, estados de vazio, erro, carregamento e bloqueio, componentes reutilizáveis, contexto de família | **Concluída nesta branch** |
-| B | Imóveis: formulários de cadastro e edição sem consultas globais em produção | Aguardando autorização |
-| C | Categorias, contas e lançamentos (com filtros e confirmação de desativação) | Aguardando autorização |
+| A | Navegação dos seis módulos, layouts, estados de vazio, erro, carregamento e bloqueio, componentes reutilizáveis, contexto de família | Concluída (na `main`) |
+| **C** | Gestão financeira: categorias, contas e lançamentos (filtros, formulários, detalhe, edição, desativação com confirmação) | **Concluída na branch `feat/gestao-financeira-frontend`** |
+| B | Imóveis: listagem e detalhe autorizados, cadastro na família (ADMIN), atualização parcial | Aguardando autorização |
 | D | Dashboard: gráficos e comparação entre competências com dados do resumo | Aguardando autorização |
-| E | Pagamentos (`/pagar`), agenda de vencimentos, documentos (metadados, download e exclusão lógica) | Aguardando autorização |
+| E | Agenda de vencimentos, documentos (metadados, download e exclusão lógica) | Aguardando autorização |
 
-Todas as telas com escopo de família passam por `requireFamilyScope`. Sem o endpoint de descoberta, a produção mostra
-"Família ainda não identificada" e não consulta dados.
+Todas as telas com escopo de família passam por `requireFamilyScope` (páginas) ou `resolveFamilyAccess` (Server
+Actions). Sem o endpoint de descoberta, a produção mostra "Família ainda não identificada" e não consulta nem altera dados.
+
+### Gestão financeira
+
+| Rota | O que faz | Endpoints |
+| --- | --- | --- |
+| `/financas` | Visão geral e situação dos recursos | — |
+| `/financas/categorias` | Lista ativas por tipo; cria; renomeia (diálogo); desativa com confirmação | `GET·POST …/categorias`, `PUT·DELETE …/categorias/{id}` |
+| `/financas/contas` | Lista ativas (saldo **inicial**, não saldo atual); cria | `GET·POST …/contas` |
+| `/financas/lancamentos` | Lista com filtros: competência e imóvel **na API**; tipo, situação, conta e categoria **nesta página**; destaca vencidos | `GET …/lancamentos?mes=&imovelId=`, `GET /imoveis` |
+| `/financas/lancamentos/novo` | Formulário completo; pede contas e categorias antes | `POST …/lancamentos` |
+| `/financas/lancamentos/{id}` | Detalhe: competência, vencimento, efetivação, autoria e auditoria | `GET …/lancamentos/{id}`, `GET …/categorias/{id}`, `GET …/contas` |
+| `/financas/lancamentos/{id}/editar` | Edição pelo DTO completo (PUT) | `GET·PUT …/lancamentos/{id}` |
+
+Regras aplicadas:
+
+- Formulários com React Hook Form e o **mesmo schema Zod** no cliente e na Server Action. O servidor resolve sessão e
+  família; o navegador nunca informa a família. Mensagens da API e `erros[].campo` voltam para os campos.
+- Valores digitados como `1.234,56` viram centavos `bigint` e são enviados ao Spring com o texto decimal exato
+  (`JSON.rawJSON`), sem ponto flutuante. Competência vai como `AAAA-MM-01`, e datas como `AAAA-MM-DD`.
+- A categoria do lançamento é filtrada pelo tipo, e trocar o tipo limpa a categoria incompatível. A data de pagamento só
+  aparece em EFETIVADO e é rotulada como registro informado, não como confirmação bancária.
+- **Só lançamento PREVISTO pode ser editado ou pago.** EFETIVADO não é editado (correções dependem de ajuste ou
+  estorno, ainda inexistentes) e CANCELADO é definitivo (não é reativado nem pago). A regra vale na interface **e**
+  nas Server Actions, que consultam a situação atual antes do `PUT` e do `PATCH /pagar`. A API ainda **não** aplica
+  tudo isso: o `PUT` aceita qualquer transição e o `/pagar` regrava a data de um lançamento já pago (BACK-002 em
+  `docs/AUDITORIA_BACKEND_PENDENCIAS.md`). A proteção só fica completa quando o backend aplicar a mesma regra.
+- Registrar pagamento abre uma confirmação com descrição, valor, vencimento e data do pagamento (até hoje, horário
+  de Brasília). Significa marcar o lançamento como efetivado; não é transferência bancária. Recusas da API (409, 400)
+  aparecem no diálogo e nada é exibido como sucesso.
+- A desativação de categoria é tratada como **lógica** (sem reativação na API) e exige confirmação. Não existe DELETE de
+  lançamento: o cancelamento é feito pela situação CANCELADO.
+- Autor e responsável aparecem como "Você" ou "Outro membro da família", porque a API só devolve UUIDs.
+- Envio duplicado: além do botão desabilitado durante o envio, uma trava síncrona (`useSubmitLock`) impede que um
+  segundo clique, antes da nova renderização, dispare outra requisição. O mesmo vale para a confirmação de desativação.
+- A data do saldo inicial em branco é enviada como **hoje no horário de Brasília**: o backend usaria `LocalDate.now()`
+  no fuso do servidor (BACK-008).
+- Antes da hidratação, os formulários ficam com envio desabilitado e `method="post"`: um envio antecipado nunca põe
+  valores na URL. Na edição, o HTML do servidor já chega preenchido.
+- 401 oferece novo login, e 403 informa a falta de acesso sem encerrar a sessão. 400/404/409 sem corpo recebem mensagens
+  explicativas por operação.
 
 ## Contrato da API (resumo mensal)
 
@@ -179,12 +226,13 @@ src/
   components/
     layout/                        Sidebar, cabeçalho, navegação (derivada do catálogo), PageHeader
     theme/                         Provider, alternância e seletor de tema
-    feedback/                      StatusPanel, ApiErrorState, ConfigState, ConfirmDialog, Notice
-    forms/form-field.tsx           Rótulo, dica, erro e aria-* para campos
+    feedback/                      StatusPanel, ApiErrorState, ConfigState, ConfirmDialog, Notice, ActionNotice
+    forms/                         FormField, erros do servidor no RHF, estilo de select, useHydrated
     ui/                            Componentes shadcn/ui
   features/
     auth/                          Server Actions entrar/sair, formulário, menu do usuário, ação de sessão expirada
-    familia/                       requireFamilyScope (sessão → API → família) e estado de família indisponível
+    familia/                       resolveFamilyAccess (núcleo), requireFamilyScope (páginas), estado indisponível
+    financas/                      Tipos/DTOs, parse, schemas Zod, API server-side, Server Actions, telas
     modulos/                       Catálogo de módulos e recursos (fonte única da auditoria), páginas de módulo
     configuracoes/                 Situação da conta e da integração
     resumo/                        Cliente do endpoint, parse do contrato, seleção e componentes
@@ -192,13 +240,15 @@ src/
     family/context.ts              Ponto único de resolução da família (troca para a API quando existir)
     api/spring-client.ts           fetch server-side: no-store, sem cookies, sem seguir redirect
     api/errors.ts                  400/401/403/404/409/413/5xx/rede, erros[] por campo, Problem Details
+    api/dto.ts                     Leitores tipados de DTO (UUID, enum, decimal, LocalDate, Instant, Long)
+    actions/result.ts              Resultado padrão das Server Actions (sem tokens nem corpo bruto)
     api/json.ts                    JSON com números preservados como texto
     auth/session.ts                getClaims() → getSession() (token só após validação)
     auth/redirect.ts               Retorno seguro para rotas internas
     supabase/                      Clientes SSR (servidor e proxy)
     money.ts · dates.ts · env.ts
 scripts/
-  mock-servers.mjs · dev-mock.mjs  Servidores SIMULADOS para checagem local
+  mock-servers.mjs · mock-financas.mjs · dev-mock.mjs  Servidores SIMULADOS para checagem local
 ```
 
 ### Sessão e segurança
@@ -214,19 +264,46 @@ scripts/
 - O localStorage guarda só a preferência de tema (`minha-casa-tema`).
 - 401 leva a "sessão expirada" com novo login. 403 mostra "sem acesso a esta família" e mantém o usuário logado.
 
+## Integração real de lançamentos (11/11/2026)
+
+Contratos conferidos no OpenAPI publicado (`/v3/api-docs` do Railway, 23 operações):
+
+| Recurso | Operações publicadas | Situação no frontend |
+| --- | --- | --- |
+| Famílias | **`GET /familias/minhas` não existe** | **Bloqueado**: sem descoberta de família, as telas financeiras ficam indisponíveis em produção |
+| Categorias | `GET·POST …/categorias`, `GET·PUT·DELETE …/{id}` | Integrado |
+| Contas | `GET·POST …/contas` | Integrado |
+| Lançamentos | `GET·POST …/lancamentos` (`mes`, `imovelId`), `GET·PUT …/{id}` | Integrado |
+| Pagamento | `PATCH …/lancamentos/{id}/pagar` (`dataPagamento`) | Integrado |
+| Imóveis | `GET /imoveis`, `GET·PATCH /imoveis/{id}`, `POST /familias/{id}/imoveis` | Só consulta, para filtro e associação |
+| Resumo | `GET …/financas/resumo` | Integrado (painel) |
+
+O OpenAPI não declara esquema de segurança nem respostas de erro; as regras de JWT, vínculo e códigos 400/403/404/409
+foram confirmadas no código do backend (`main`). "Integrado" significa que o frontend chama o endpoint real pelo
+cliente Spring; os fluxos foram exercitados com `fetch` simulado e com a API simulada local, **não** contra o Railway.
+
+## Revisão da Entrega C (11/11/2026)
+
+| Verificação | Resultado |
+| --- | --- |
+| Responsividade (inspeção visual com screenshots) | 320 px em todas as 7 páginas financeiras, incluindo diálogos, menu mobile, mensagens de validação e tema escuro |
+| Responsividade (medição no DOM) | 320, 375, 430, 768 e 1280 px nas 7 páginas: sem rolagem horizontal da página nem de contêineres internos |
+| Limite da inspeção | Em 768 e 1280 px, o painel do navegador tinha cerca de 350 px de largura e os screenshots cobriram só a parte esquerda da página; a conclusão para essas larguras vem da medição |
+| Corrigido | Submenu de Finanças cortava a seção atual em telas estreitas; tabela de contas escondia o saldo no celular e no tablet (agora em cartões até `lg`); envio duplicado; reativação de cancelado em duas etapas; data do saldo no fuso do servidor |
+
 ## Checagem simulada × integração executada
 
 | Tipo | O que cobre | Como rodar |
 | --- | --- | --- |
-| **Testes automatizados** (fixtures) | Centavos, datas civis, redirect seguro, env, cliente HTTP (headers, no-store, 204, 400 com `erros[]`, Problem Details, 401/403/404/409/413/5xx, rede, redirect), parse do resumo, estados da interface | `npm test` |
-| **Checagem simulada** (`npm run dev:mock`) | Fluxo no navegador contra Supabase Auth e Spring **falsos** em `127.0.0.1` (JWT ES256 próprio, dados fictícios) | `npm run dev:mock` → `http://localhost:3100` |
-| **Integração executada** | Supabase e Spring reais com usuário autorizado | **Ainda não executada**: faltam credenciais do projeto Supabase, banco e um usuário com vínculo em `fin_membro` |
+| **Testes automatizados** (fixtures, `fetch` simulado) | Centavos, datas civis, redirect seguro, env, cliente HTTP (headers, no-store, 204, 400 com `erros[]`, Problem Details, 401/403/404/409/413/5xx, rede, redirect), DTOs financeiros, schemas, Server Actions (família, 401/403/409, CANCELADO→EFETIVADO), formulários, confirmação, HTML antes da hidratação | `npm test` |
+| **Checagem simulada** (`npm run dev:mock`) | Fluxo no navegador contra Supabase Auth e Spring **falsos** em `127.0.0.1` (JWT ES256 próprio, dados fictícios em memória, com as regras auditadas de categorias, contas, lançamentos e `GET /imoveis`) | `npm run dev:mock` → `http://localhost:3100` |
+| **Integração executada** | Supabase e Spring reais com usuário autorizado | **Não executada para finanças**: em produção não há descoberta de famílias, e não foram feitas mutações no Railway |
 
 Usuários do modo simulado (senha `senha-ficticia-123`, válidos apenas nos servidores simulados):
 
 | E-mail | Cenário |
 | --- | --- |
-| `casal@minhacasa.test` | 200 com competências 2026-11, 2026-10 e 2026-08 (2026-09 fica vazia) |
+| `casal@minhacasa.test` | 200 com competências 2026-11, 2026-10 e 2026-08 (2026-09 fica vazia); finanças com 3 categorias ativas e 1 inativa, 2 contas, 4 lançamentos (1 vencido, 1 cancelado) e 1 imóvel autorizado |
 | `sem-vinculo@minhacasa.test` | 403, sem vínculo com a família |
 | `falha@minhacasa.test` | 500, backend com erro |
 | `rede@minhacasa.test` | conexão encerrada (falha de rede) |
@@ -242,19 +319,31 @@ Usuários do modo simulado (senha `senha-ficticia-123`, válidos apenas nos serv
 6. Saia e entre com `sem-vinculo@…`, `falha@…` e `rede@…`. Cada um deve mostrar o próprio estado de erro.
 7. Entre com `expira@…`, espere 20 s e recarregue. Deve aparecer "Sua sessão expirou", mantendo o retorno.
 8. Abra `/login?next=https://exemplo.invalid`. Depois do login, o destino deve ser `/painel`.
+9. Em `/financas/categorias`, envie vazio (erro no campo), crie "Feira", tente "mercado" e "Antiga" (409), renomeie e
+   desative com confirmação.
+10. Em `/financas/contas`, tente o saldo `12.34` (erro) e crie com `-1.234,50`. Confira o valor exato na tabela.
+11. Em `/financas/lancamentos`, veja o "Vencido". Filtre por todas as competências + Cancelado e por imóvel. Crie um
+    lançamento efetivado, edite um previsto, registre o pagamento dele e confirme que efetivado e cancelado não oferecem edição nem pagamento.
 
 Para a integração real, troque `.env.local` pelos valores do projeto e use `npm run dev`. Repita os passos 1 a 4
 com um usuário vinculado e o passo 6 com um usuário sem vínculo.
 
 ## Bloqueios que dependem do Spring
 
+> A auditoria completa para o responsável pelo backend (20 itens priorizados, evidências, contratos, decisões
+> pendentes, plano e testes de aceitação) está em [`docs/AUDITORIA_BACKEND_PENDENCIAS.md`](docs/AUDITORIA_BACKEND_PENDENCIAS.md).
+> A tabela abaixo resume o que afeta o frontend hoje.
+
 | # | Bloqueio | Evidência | Impacto |
 | --- | --- | --- | --- |
 | 1 | Não existe endpoint de descoberta das famílias do usuário | Reconfirmado em 06/11/2026 em `bd83d09` (`feature/modulo-financas-casal`, igual à `main` do backend): nenhum controller expõe famílias ou membros, apenas `/familias/{familiaId}/…` | O frontend depende de `APP_DEV_FAMILY_ID`, aceito só em dev ou ambiente isolado. Em produção as telas mostram "Família ainda não identificada" (ver proposta abaixo) |
-| 2 | `/imoveis` sem escopo por família | `ImovelService` usa `repository.findAll()` (linha 33) e `findById` (linha 37) | Etapa 4 com dados reais bloqueada. O frontend não chama `/imoveis` |
+| 2 | `GET /imoveis` sem `familiaId` no DTO | Resolvido o escopo (consultas autorizadas por usuário em `994ab47`). Porém o DTO não informa a família, então um usuário com várias famílias vê imóveis de todas | O campo de imóvel do lançamento pode listar imóvel de outra família do mesmo usuário; o Spring recusa (400) ao salvar |
 | 3 | Sem configuração CORS | `SecurityConfig` não define `.cors(...)` | Upload direto do navegador (etapa 5, 10 MB > 4,5 MB da Vercel Function) indisponível |
 | 4 | Documentos: envio de 10 MB | Listagem, detalhe, edição, exclusão lógica e download foram publicados em `bd83d09` (e estão na `main`). O `POST` multipart exige até 12 MB por requisição | O envio pela Vercel Function (4,5 MB) fica indisponível. O restante entra na Entrega E |
-| 5 | Sem dados de membros para exibir autoria (`nome_exibicao`) | Nenhum endpoint de membros | Etapa 3 mostrará autoria apenas quando houver contrato |
+| 5 | Sem dados de membros para exibir autoria (`nome_exibicao`) nem o papel do usuário | Nenhum endpoint de membros | Autoria aparece como "Você" ou "Outro membro da família". O cadastro de imóvel (ADMIN) não pode ser liberado visualmente com segurança |
+| 8 | `PUT` de lançamento aceita qualquer transição de situação | `LancamentoService.atualizar` não compara com a situação atual; só `registrarPagamento` responde 409 | O frontend trata CANCELADO como final (formulário e Server Action). Detalhes, decisões e testes em `docs/AUDITORIA_BACKEND_PENDENCIAS.md` |
+| 9 | Lista de lançamentos limitada a 500 sem paginação | `LancamentoRepository.listar` usa `LIMIT 500` | A interface avisa quando o limite é atingido |
+| 10 | Conta não informa o titular | `DadosDetalhamentoConta` não tem `titularUsuarioId` | A tela de contas não exibe titular |
 | 6 | 401 e 403 sem corpo, e 400 de conversão sem `mensagem` | `include-message=never`. `TratadorDeErros` cobre só validação e imóvel | Não bloqueia: o frontend já trata respostas sem corpo |
 | 7 | BigDecimal serializado como número JSON | `DadosResumoCompetencia` usa `BigDecimal` com o Jackson padrão | Não bloqueia: o frontend preserva o texto-fonte. Serializar como string tornaria o contrato mais robusto |
 

@@ -5,9 +5,9 @@
  * Sobe em 127.0.0.1:
  *  - Supabase Auth simulado (porta 54321): login por senha, JWKS ES256,
  *    refresh sempre recusado (para simular sessão expirada) e logout.
- *  - API Spring simulada (porta 8081): somente
- *    GET /familias/{familiaId}/financas/resumo, com o formato do
- *    DadosResumoCompetencia do commit b5a7abf do backend.
+ *  - API Spring simulada (porta 8081): resumo, categorias, contas,
+ *    lançamentos e GET /imoveis, com as regras de my_house_api 994ab47
+ *    (ver scripts/mock-financas.mjs).
  *
  * Todos os dados, e-mails e senhas são FICTÍCIOS e valem apenas aqui.
  * Cenários por usuário (senha de todos: senha-ficticia-123):
@@ -19,6 +19,8 @@
  */
 import { createServer } from "node:http";
 import { generateKeyPairSync, randomUUID, sign, verify } from "node:crypto";
+
+import { criarEstado, listarImoveis, parseBody, rotear } from "./mock-financas.mjs";
 
 const AUTH_PORT = Number(process.env.MOCK_AUTH_PORT ?? 54321);
 const SPRING_PORT = Number(process.env.MOCK_SPRING_PORT ?? 8081);
@@ -155,35 +157,64 @@ const RESUMOS = [
   ["2026-08-01", "7900.00", "6150.90", "0.00", "0.00"],
 ];
 
-const springServer = createServer((req, res) => {
+const estado = criarEstado(MOCK_FAMILY_ID, [USERS["casal@minhacasa.test"].id, "aaaaaaaa-0000-4000-8000-000000000009"]);
+
+const springServer = createServer(async (req, res) => {
   const url = new URL(req.url, `http://127.0.0.1:${SPRING_PORT}`);
-  const match = /^\/familias\/([^/]+)\/financas\/resumo$/.exec(url.pathname);
   if (req.headers.cookie) console.warn("[spring-simulado] ALERTA: cookie recebido (não deveria)");
   const claims = verifyJwt((req.headers.authorization ?? "").replace(/^Bearer /, ""));
   if (!claims) {
     res.writeHead(401, { "WWW-Authenticate": 'Bearer error="invalid_token"' }).end();
     return;
   }
-  if (req.method !== "GET" || !match) return send(res, 404, { timestamp: new Date().toISOString(), status: 404, error: "Not Found", path: url.pathname });
-
-  const familiaId = match[1];
   const scenario = SCENARIO_BY_ID[claims.sub];
-  if (!/^[0-9a-f-]{36}$/i.test(familiaId)) return send(res, 400, { status: 400, error: "Bad Request", path: url.pathname });
   if (scenario === "rede") {
     req.socket.destroy();
     return;
   }
   if (scenario === "falha") return send(res, 500, { status: 500, error: "Internal Server Error", path: url.pathname });
+
+  // GET /imoveis: consulta autorizada pelo usuário (sem familiaId na rota).
+  if (req.method === "GET" && url.pathname === "/imoveis") {
+    return send(res, 200, scenario === "sem-vinculo" ? "[]" : listarImoveis(estado));
+  }
+
+  const familia = /^\/familias\/([^/]+)\//.exec(url.pathname);
+  if (!familia) return send(res, 404, { timestamp: new Date().toISOString(), status: 404, error: "Not Found", path: url.pathname });
+  const familiaId = familia[1];
+  if (!/^[0-9a-f-]{36}$/i.test(familiaId)) return send(res, 400, { status: 400, error: "Bad Request", path: url.pathname });
   if (scenario === "sem-vinculo" || familiaId !== MOCK_FAMILY_ID) {
     res.writeHead(403, { "WWW-Authenticate": 'Bearer error="insufficient_scope"' }).end();
     return;
   }
-  // Números escritos como no Jackson (BigDecimal → número JSON).
-  const body = `[${RESUMOS.map(
-    ([mes, re, de, rp, dp]) =>
-      `{"familiaId":"${familiaId}","mesReferencia":"${mes}","receitasEfetivadas":${re},"despesasEfetivadas":${de},"receitasPrevistas":${rp},"despesasPrevistas":${dp}}`,
-  ).join(",")}]`;
-  send(res, 200, body);
+
+  if (req.method === "GET" && url.pathname === `/familias/${familiaId}/financas/resumo`) {
+    // Números escritos como no Jackson (BigDecimal → número JSON).
+    const body = `[${RESUMOS.map(
+      ([mes, re, de, rp, dp]) =>
+        `{"familiaId":"${familiaId}","mesReferencia":"${mes}","receitasEfetivadas":${re},"despesasEfetivadas":${de},"receitasPrevistas":${rp},"despesasPrevistas":${dp}}`,
+    ).join(",")}]`;
+    return send(res, 200, body);
+  }
+
+  let corpo = {};
+  if (req.method === "POST" || req.method === "PUT" || req.method === "PATCH") {
+    let texto = "";
+    for await (const chunk of req) texto += chunk;
+    try {
+      corpo = parseBody(texto);
+    } catch {
+      return send(res, 400, { status: 400, error: "Bad Request" });
+    }
+  }
+  const resposta = rotear(estado, claims.sub, req.method, url.pathname, url.searchParams, corpo);
+  if (!resposta) return send(res, 404, { timestamp: new Date().toISOString(), status: 404, error: "Not Found", path: url.pathname });
+  const [status, body] = resposta;
+  if (body === null) {
+    res.writeHead(status).end();
+    return;
+  }
+  send(res, status, body);
 });
 
 authServer.listen(AUTH_PORT, "127.0.0.1", () => console.log(`[auth-simulado] ${AUTH_URL}`));

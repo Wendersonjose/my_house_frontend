@@ -19,10 +19,11 @@ describe("catálogo de módulos", () => {
     }
   });
 
-  it("não marca como disponíveis as consultas globais de imóveis", () => {
-    const listagem = getModulo("imoveis").recursos.find((r) => r.endpoint?.startsWith("GET /imoveis"));
-    expect(listagem?.status).toBe("bloqueado");
-    expect(statusDoModulo(getModulo("imoveis"))).not.toBe("disponivel");
+  it("imóveis seguem o contrato atual (cadastro por família, sem o antigo POST /imoveis)", () => {
+    const imoveis = getModulo("imoveis");
+    expect(imoveis.recursos.some((r) => r.status === "disponivel")).toBe(false);
+    expect(imoveis.recursos.map((r) => r.endpoint)).toContain("POST /familias/{familiaId}/imoveis");
+    expect(imoveis.recursos.some((r) => r.endpoint === "POST /imoveis" || r.endpoint?.includes("POST /imoveis ·"))).toBe(false);
   });
 
   it("mantém o envio de documentos bloqueado (limite de payload e ausência de CORS)", () => {
@@ -34,6 +35,10 @@ describe("catálogo de módulos", () => {
     const disponiveis = MODULOS.flatMap((m) => m.recursos.filter((r) => r.status === "disponivel").map((r) => `${m.id}: ${r.nome}`));
     expect(disponiveis).toEqual([
       "painel: Resumo por competência (previsto × efetivado)",
+      "financas: Categorias: listar, criar, renomear e desativar",
+      "financas: Contas: listar e criar",
+      "financas: Lançamentos: listar por competência/imóvel, criar, detalhar e editar",
+      "pagamentos: Registrar pagamento de lançamento (data de pagamento)",
       "configuracoes: Tema claro, escuro ou do sistema",
       "configuracoes: Sessão e saída da conta",
     ]);

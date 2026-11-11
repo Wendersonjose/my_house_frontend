@@ -43,7 +43,7 @@ export function validarArquivo(f: { name: string; size: number; type: string } |
   if (!f || f.size === 0) return "Escolha um arquivo.";
   if (!(f.type in FORMATOS_ACEITOS)) return "Formato não aceito. Use PDF, JPG ou PNG.";
   if (f.size > LIMITE_ENVIO_BYTES) {
-    return `O arquivo tem ${formatBytes(f.size)}. Por este site o limite é ${formatBytes(LIMITE_ENVIO_BYTES)} (limite da plataforma de hospedagem).`;
+    return `O arquivo ultrapassa o limite de ${formatBytes(LIMITE_ENVIO_BYTES)} por envio neste site (limite da plataforma de hospedagem). A API aceita até 10 MB, mas o envio passa pelo servidor do site.`;
   }
   if (!f.name.trim() || f.name.length > 255) return "Nome do arquivo inválido.";
   return null;

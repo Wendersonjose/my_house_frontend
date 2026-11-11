@@ -42,7 +42,7 @@ export async function ResumoSection({ searchParams }: { searchParams: SearchPara
   const opcoes = buildCompetenciaOptions(resumos, atual, selecionada);
 
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <CompetenciaNav selecionada={selecionada} atual={atual} opcoes={opcoes} />
       {rawCompetencia && !pedida ? (
         <p role="status" className="text-sm text-muted-foreground">

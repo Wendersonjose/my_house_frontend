@@ -22,7 +22,6 @@ children.push(
       NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321",
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_simulado",
       SPRING_API_BASE_URL: "http://127.0.0.1:8081",
-      APP_DEV_FAMILY_ID: "11111111-1111-4111-8111-111111111111",
     },
   }),
 );

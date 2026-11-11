@@ -58,3 +58,8 @@ export function parseBRLInput(raw: string): Cents | null {
   const inteiro = match[1].replace(/\./g, "");
   return decimalToCents(match[2] ? `${inteiro}.${match[2]}` : inteiro);
 }
+
+/** Centavos → texto para campo de formulário no formato brasileiro ("-1234,56"). */
+export function centsToInputBR(cents: Cents): string {
+  return centsToDecimalString(cents).replace(".", ",");
+}

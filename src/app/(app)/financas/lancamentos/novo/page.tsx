@@ -38,6 +38,7 @@ async function Conteudo() {
         contas={apoio.contas}
         categorias={apoio.categorias}
         imoveis={apoio.imoveis}
+        motivoImoveis={apoio.motivoImoveis}
       />
     </div>
   );

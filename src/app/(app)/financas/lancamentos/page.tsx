@@ -53,6 +53,7 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/financas/l
         filtros={filtros}
         competenciaAtual={competenciaAtual}
         imoveis={apoio.imoveis}
+        motivoImoveis={apoio.motivoImoveis}
         contas={apoio.contas}
         categorias={apoio.categorias}
       />

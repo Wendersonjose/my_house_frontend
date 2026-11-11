@@ -69,6 +69,7 @@ async function Conteudo({ params }: { params: PageProps<"/financas/lancamentos/[
         contas={apoio.contas}
         categorias={apoio.categorias}
         imoveis={apoio.imoveis}
+        motivoImoveis={apoio.motivoImoveis}
         avisos={avisos}
       />
     </div>

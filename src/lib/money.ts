@@ -63,3 +63,10 @@ export function parseBRLInput(raw: string): Cents | null {
 export function centsToInputBR(cents: Cents): string {
   return centsToDecimalString(cents).replace(".", ",");
 }
+
+const decimalBR = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** Centésimos → número brasileiro com 2 casas ("1.234,50"), sem ponto flutuante. */
+export function formatDecimalBR(hundredths: Cents): string {
+  return decimalBR.format(centsToDecimalString(hundredths) as Intl.StringNumericLiteral);
+}

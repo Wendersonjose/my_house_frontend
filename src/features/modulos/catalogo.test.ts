@@ -21,24 +21,34 @@ describe("catálogo de módulos", () => {
 
   it("imóveis seguem o contrato atual (cadastro por família, sem o antigo POST /imoveis)", () => {
     const imoveis = getModulo("imoveis");
-    expect(imoveis.recursos.some((r) => r.status === "disponivel")).toBe(false);
+    expect(imoveis.recursos.some((r) => r.status === "disponivel")).toBe(true);
     expect(imoveis.recursos.map((r) => r.endpoint)).toContain("POST /familias/{familiaId}/imoveis");
     expect(imoveis.recursos.some((r) => r.endpoint === "POST /imoveis" || r.endpoint?.includes("POST /imoveis ·"))).toBe(false);
   });
 
-  it("mantém o envio de documentos bloqueado (limite de payload e ausência de CORS)", () => {
-    const envio = getModulo("documentos").recursos.find((r) => r.nome.startsWith("Envio"));
-    expect(envio?.status).toBe("bloqueado");
+  it("envio de documentos: até 4 MB disponível, acima disso bloqueado pelo limite da plataforma", () => {
+    const envios = getModulo("documentos").recursos.filter((r) => r.nome.startsWith("Envio"));
+    expect(envios.map((r) => r.status)).toEqual(["disponivel", "bloqueado"]);
   });
 
   it("só considera disponível o que já tem interface entregue", () => {
     const disponiveis = MODULOS.flatMap((m) => m.recursos.filter((r) => r.status === "disponivel").map((r) => `${m.id}: ${r.nome}`));
     expect(disponiveis).toEqual([
       "painel: Resumo por competência (previsto × efetivado)",
+      "painel: Evolução mensal (gráfico) e histórico por competência",
+      "painel: Próximos vencimentos",
+      "imoveis: Listar e detalhar imóveis autorizados",
+      "imoveis: Cadastrar imóvel na família (ADMIN)",
+      "imoveis: Atualização parcial (só campos alterados)",
       "financas: Categorias: listar, criar, renomear e desativar",
       "financas: Contas: listar e criar",
       "financas: Lançamentos: listar por competência/imóvel, criar, detalhar e editar",
       "pagamentos: Registrar pagamento de lançamento (data de pagamento)",
+      "pagamentos: Agenda de vencimentos e histórico de efetivados",
+      "pagamentos: Comprovantes vinculados ao lançamento",
+      "documentos: Listar, detalhar, editar metadados e excluir (lógico)",
+      "documentos: Download autenticado",
+      "documentos: Envio de arquivos PDF, JPG ou PNG até 4 MB",
       "configuracoes: Tema claro, escuro ou do sistema",
       "configuracoes: Sessão e saída da conta",
     ]);

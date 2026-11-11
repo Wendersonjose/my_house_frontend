@@ -156,7 +156,10 @@ export async function salvarLancamentoAction(id: string | null, input: unknown):
  * consultada antes, porque a API regrava a data de um lançamento já pago.
  * Nenhum sucesso é exibido quando a API recusa a operação.
  */
-export async function pagarLancamentoAction(id: string, input: unknown): Promise<ActionResult> {
+/** Para onde voltar após o pagamento: lista fixa, nunca uma URL vinda do navegador. */
+const DESTINOS_PAGAMENTO = { detalhe: null, pagamentos: "/pagamentos?aviso=pago" } as const;
+
+export async function pagarLancamentoAction(id: string, input: unknown, destino?: unknown): Promise<ActionResult> {
   if (!UUID_RE.test(id)) return unavailable("Lançamento inválido.");
   const parsed = pagamentoSchema.safeParse(input);
   if (!parsed.success) return invalidInput(parsed.error.issues);
@@ -180,5 +183,6 @@ export async function pagarLancamentoAction(id: string, input: unknown): Promise
       not_found: "Lançamento não encontrado nesta família.",
     });
   }
-  redirect(`/financas/lancamentos/${id}?aviso=pago`);
+  const volta = destino === "pagamentos" ? DESTINOS_PAGAMENTO.pagamentos : `/financas/lancamentos/${id}?aviso=pago`;
+  redirect(volta);
 }

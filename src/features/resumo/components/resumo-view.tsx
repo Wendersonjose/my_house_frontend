@@ -129,7 +129,41 @@ export function ResumoHistorico({
       <h2 id="historico-titulo" className="text-base font-semibold">
         Histórico por competência
       </h2>
-      <div data-slot="card" className="overflow-x-auto rounded-xl border bg-card">
+      {/* Celular e tablet: cartões por competência (todos os valores visíveis, sem rolagem lateral). */}
+      <ul data-slot="card" className="divide-y rounded-xl border bg-card lg:hidden">
+        {linhas.map((r) => {
+          const atual = r.competencia === selecionada;
+          return (
+            <li key={r.competencia} className={atual ? "grid gap-2 bg-accent/50 px-4 py-3" : "grid gap-2 px-4 py-3"}>
+              <Link
+                href={`/painel?competencia=${r.competencia}`}
+                aria-current={atual ? "page" : undefined}
+                className="text-sm font-medium underline-offset-4 hover:underline"
+              >
+                {formatCompetencia(r.competencia)}
+              </Link>
+              <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
+                {(
+                  [
+                    ["Receitas efetivadas", r.receitasEfetivadas],
+                    ["Despesas efetivadas", r.despesasEfetivadas],
+                    ["Receitas previstas", r.receitasPrevistas],
+                    ["Despesas previstas", r.despesasPrevistas],
+                  ] as const
+                ).map(([rotulo, valor]) => (
+                  <div key={rotulo} className="grid min-w-0">
+                    <dt className="text-muted-foreground">{rotulo}</dt>
+                    <dd className="tabular text-sm font-medium">
+                      <Valor value={valor} />
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </li>
+          );
+        })}
+      </ul>
+      <div data-slot="card" className="hidden overflow-x-auto rounded-xl border bg-card lg:block">
         <table className="w-full min-w-[40rem] text-sm">
           <caption className="sr-only">
             Receitas e despesas efetivadas e previstas das últimas {linhas.length} competências com lançamentos

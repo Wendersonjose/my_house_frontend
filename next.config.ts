@@ -4,6 +4,13 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,
+  experimental: {
+    serverActions: {
+      // Envio de documentos: arquivo de até 4 MB (LIMITE_ENVIO_BYTES) mais o
+      // envelope multipart. Uma Vercel Function recusa corpos acima de 4,5 MB.
+      bodySizeLimit: "4.5mb",
+    },
+  },
   turbopack: {
     rules: {
       "*.css": {

@@ -33,7 +33,9 @@ export type PagamentoDialogProps = {
   /** Hoje em Brasília (AAAA-MM-DD): data sugerida e limite máximo. */
   hoje: string;
   variant?: "default" | "outline";
-  pagar?: (id: string, v: { dataPagamento: string }) => Promise<ActionResult>;
+  /** Após o sucesso: detalhe do lançamento (padrão) ou a tela de Pagamentos. */
+  destino?: "detalhe" | "pagamentos";
+  pagar?: (id: string, v: { dataPagamento: string }, destino?: "detalhe" | "pagamentos") => Promise<ActionResult>;
 };
 
 /**
@@ -49,6 +51,7 @@ export function PagamentoDialog({
   vencimento,
   hoje,
   variant = "default",
+  destino = "detalhe",
   pagar = pagarLancamentoAction,
 }: PagamentoDialogProps) {
   const [open, setOpen] = useState(false);
@@ -66,7 +69,7 @@ export function PagamentoDialog({
     if (data > hoje) return setErro("A data do pagamento não pode ser futura.");
     setErro(null);
     startTransition(async () => {
-      const r = await lock(() => pagar(id, { dataPagamento: data }));
+      const r = await lock(() => pagar(id, { dataPagamento: data }, destino));
       if (!r) return;
       setResult(r);
       if (!r.ok && r.fieldErrors.dataPagamento) setErro(r.fieldErrors.dataPagamento);

@@ -20,7 +20,8 @@
 import { createServer } from "node:http";
 import { generateKeyPairSync, randomUUID, sign, verify } from "node:crypto";
 
-import { criarEstado, listarImoveis, parseBody, rotear } from "./mock-financas.mjs";
+import { criarEstado, parseBody, rotear } from "./mock-financas.mjs";
+import { cadastrarImovel, prepararEstadoExtra, rotearDocumentos, rotearImoveis } from "./mock-imoveis-documentos.mjs";
 
 const AUTH_PORT = Number(process.env.MOCK_AUTH_PORT ?? 54321);
 const SPRING_PORT = Number(process.env.MOCK_SPRING_PORT ?? 8081);
@@ -158,6 +159,13 @@ const RESUMOS = [
 ];
 
 const estado = criarEstado(MOCK_FAMILY_ID, [USERS["casal@minhacasa.test"].id, "aaaaaaaa-0000-4000-8000-000000000009"]);
+prepararEstadoExtra(estado, USERS["casal@minhacasa.test"].id);
+
+async function lerBruto(req) {
+  const partes = [];
+  for await (const chunk of req) partes.push(chunk);
+  return Buffer.concat(partes);
+}
 
 const springServer = createServer(async (req, res) => {
   const url = new URL(req.url, `http://127.0.0.1:${SPRING_PORT}`);
@@ -174,9 +182,19 @@ const springServer = createServer(async (req, res) => {
   }
   if (scenario === "falha") return send(res, 500, { status: 500, error: "Internal Server Error", path: url.pathname });
 
-  // GET /imoveis: consulta autorizada pelo usuário (sem familiaId na rota).
-  if (req.method === "GET" && url.pathname === "/imoveis") {
-    return send(res, 200, scenario === "sem-vinculo" ? "[]" : listarImoveis(estado));
+  // Imóveis sem familiaId na rota: restritos aos vínculos do usuário.
+  if (url.pathname === "/imoveis" || url.pathname.startsWith("/imoveis/")) {
+    if (scenario === "sem-vinculo") return url.pathname === "/imoveis" ? send(res, 200, "[]") : send(res, 404, { mensagem: "Imóvel não encontrado" });
+    const raw = req.method === "PATCH" ? await lerBruto(req) : Buffer.alloc(0);
+    let corpo = {};
+    try {
+      corpo = raw.length ? JSON.parse(raw.toString("utf8")) : {};
+    } catch {
+      return send(res, 400, { status: 400, error: "Bad Request" });
+    }
+    const r = rotearImoveis(estado, req.method, url.pathname, corpo);
+    if (!r) return send(res, 405, { status: 405, error: "Method Not Allowed" });
+    return r[1] === null ? res.writeHead(r[0]).end() : send(res, r[0], r[1]);
   }
 
   const familia = /^\/familias\/([^/]+)\//.exec(url.pathname);
@@ -186,6 +204,30 @@ const springServer = createServer(async (req, res) => {
   if (scenario === "sem-vinculo" || familiaId !== MOCK_FAMILY_ID) {
     res.writeHead(403, { "WWW-Authenticate": 'Bearer error="insufficient_scope"' }).end();
     return;
+  }
+
+  if (req.method === "POST" && url.pathname === `/familias/${familiaId}/imoveis`) {
+    const raw = await lerBruto(req);
+    let corpo = {};
+    try {
+      corpo = JSON.parse(raw.toString("utf8") || "{}");
+    } catch {
+      return send(res, 400, { status: 400, error: "Bad Request" });
+    }
+    const [status, body] = cadastrarImovel(estado, corpo, claims.sub === USERS["casal@minhacasa.test"].id);
+    return body === null ? res.writeHead(status).end() : send(res, status, body);
+  }
+
+  if (url.pathname.startsWith(`/familias/${familiaId}/documentos`)) {
+    const raw = req.method === "POST" || req.method === "PUT" ? await lerBruto(req) : Buffer.alloc(0);
+    const r = await rotearDocumentos(estado, claims.sub, req.method, url, raw, req.headers["content-type"]);
+    if (!r) return send(res, 404, { status: 404, error: "Not Found", path: url.pathname });
+    if (r.body === null) return res.writeHead(r.status).end();
+    if (Buffer.isBuffer(r.body)) {
+      res.writeHead(r.status, r.headers);
+      return res.end(r.body);
+    }
+    return send(res, r.status, r.body, r.headers);
   }
 
   if (req.method === "GET" && url.pathname === `/familias/${familiaId}/financas/resumo`) {

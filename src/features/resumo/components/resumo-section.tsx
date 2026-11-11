@@ -1,11 +1,13 @@
 import { ApiErrorState } from "@/components/feedback/api-error-state";
 import { SessionExpiredAction } from "@/features/auth/components/session-expired-action";
 import { requireFamilyScope } from "@/features/familia/scope";
-import { currentCompetencia, parseCompetencia } from "@/lib/dates";
+import { currentCivilDate, currentCompetencia, parseCompetencia } from "@/lib/dates";
 
 import { fetchResumoCompetencias } from "../api";
 import { buildCompetenciaOptions, selectCompetencia } from "../select";
 import { CompetenciaNav } from "./competencia-nav";
+import { EvolucaoMensal } from "./evolucao-mensal";
+import { ProximosVencimentos } from "./proximos-vencimentos";
 import { ResumoHistorico, ResumoMesVazio, ResumoMetricas } from "./resumo-view";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -40,7 +42,7 @@ export async function ResumoSection({ searchParams }: { searchParams: SearchPara
   const opcoes = buildCompetenciaOptions(resumos, atual, selecionada);
 
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <CompetenciaNav selecionada={selecionada} atual={atual} opcoes={opcoes} />
       {rawCompetencia && !pedida ? (
         <p role="status" className="text-sm text-muted-foreground">
@@ -52,6 +54,10 @@ export async function ResumoSection({ searchParams }: { searchParams: SearchPara
       ) : (
         <ResumoMesVazio competencia={selecionada} temHistorico={resumos.length > 0} />
       )}
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <EvolucaoMensal resumos={resumos} />
+        <ProximosVencimentos acesso={scope} hoje={currentCivilDate(new Date())} />
+      </div>
       <ResumoHistorico resumos={resumos} selecionada={selecionada} />
     </div>
   );

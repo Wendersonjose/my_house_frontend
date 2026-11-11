@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Painel" };
 
 export default function PainelPage({ searchParams }: PageProps<"/painel">) {
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <PageHeader
         title="Resumo mensal"
         description="Receitas e despesas da família por competência, com previstos e efetivados separados."

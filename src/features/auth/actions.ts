@@ -1,8 +1,10 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { safeRedirectPath } from "@/lib/auth/redirect";
+import { COOKIE_FAMILIA } from "@/lib/family/context";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 import type { LoginFormState } from "./types";
@@ -73,6 +75,8 @@ export async function sair(formData: FormData) {
       // Mesmo com falha de rede, os cookies locais são removidos pelo cliente.
     }
   }
+  // A preferência de família não deve sobreviver à troca de usuário no mesmo navegador.
+  (await cookies()).delete(COOKIE_FAMILIA);
   const motivo = formData.get("motivo") === "sessao-expirada" ? "sessao-expirada" : null;
   const next = formData.get("next");
   const params = new URLSearchParams();

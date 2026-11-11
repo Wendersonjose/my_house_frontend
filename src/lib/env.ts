@@ -54,25 +54,3 @@ export function getSpringConfig(
   }
 }
 
-export type FamilyConfig =
-  | { status: "ok"; familiaId: string }
-  | { status: "missing" }
-  | { status: "invalid" }
-  | { status: "blocked-environment" };
-
-/**
- * APP_DEV_FAMILY_ID é aceito somente em `next dev` ou em ambiente marcado
- * explicitamente como isolado. O valor não prova vínculo: o Spring confirma
- * a associação do usuário autenticado à família em cada requisição.
- */
-export function getFamilyConfig(
-  env: Record<string, string | undefined> = process.env,
-): FamilyConfig {
-  const value = env.APP_DEV_FAMILY_ID?.trim();
-  if (!value) return { status: "missing" };
-  const allowed =
-    env.NODE_ENV === "development" || env.APP_ISOLATED_ENVIRONMENT === "true";
-  if (!allowed) return { status: "blocked-environment" };
-  if (!isUuid(value)) return { status: "invalid" };
-  return { status: "ok", familiaId: value.toLowerCase() };
-}

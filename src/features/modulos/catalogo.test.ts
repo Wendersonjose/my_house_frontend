@@ -51,6 +51,7 @@ describe("catálogo de módulos", () => {
       "documentos: Envio de arquivos PDF, JPG ou PNG até 4 MB",
       "configuracoes: Tema claro, escuro ou do sistema",
       "configuracoes: Sessão e saída da conta",
+      "configuracoes: Família atual, papel e troca de família",
     ]);
   });
 

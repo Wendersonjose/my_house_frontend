@@ -2,12 +2,14 @@ import "server-only";
 
 import { ConfigState } from "@/components/feedback/config-state";
 import type { AuthenticatedUser } from "@/lib/auth/session";
+import type { FamiliaAtual } from "@/lib/family/context";
+import type { FamiliaVinculada } from "@/lib/family/selecao";
 
 import { resolveApiAccess, resolveFamilyAccess } from "./access";
 import { FamilyUnavailableState } from "./components/family-unavailable";
 
 export type FamilyScope =
-  | { ok: true; user: AuthenticatedUser; accessToken: string; familiaId: string }
+  | { ok: true; user: AuthenticatedUser; accessToken: string; familiaId: string; familia: FamiliaAtual; familias: FamiliaVinculada[] }
   | { ok: false; view: React.ReactNode };
 
 export type ApiScope = { ok: true; user: AuthenticatedUser; accessToken: string } | { ok: false; view: React.ReactNode };
@@ -21,7 +23,7 @@ export async function requireFamilyScope(returnTo: string): Promise<FamilyScope>
   if (access.ok) return access;
 
   const { failure } = access;
-  if (failure.reason === "familia") return { ok: false, view: <FamilyUnavailableState motivo={failure.motivo} /> };
+  if (failure.reason === "familia") return { ok: false, view: <FamilyUnavailableState contexto={failure.contexto} returnTo={returnTo} /> };
   return { ok: false, view: <ConfigState problem={failure.reason} /> };
 }
 

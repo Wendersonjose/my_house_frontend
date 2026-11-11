@@ -16,7 +16,11 @@ export async function GET(_request: Request, ctx: RouteContext<"/documentos/[id]
   const detalhe = `/documentos/${id}`;
 
   const access = await resolveFamilyAccess(detalhe);
-  if (!access.ok) redirect(`${detalhe}?falha=indisponivel`);
+  if (!access.ok) {
+    const c = access.failure.reason === "familia" ? access.failure.contexto : null;
+    if (c?.status === "erro" && c.error.kind === "unauthorized") redirect(`/login?next=${encodeURIComponent(detalhe)}&motivo=sessao-expirada`);
+    redirect(`${detalhe}?falha=indisponivel`);
+  }
 
   const result = await baixarDocumento(access, id);
   if (!result.ok) {

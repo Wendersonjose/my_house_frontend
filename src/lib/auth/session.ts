@@ -40,6 +40,23 @@ export async function getAuthState(): Promise<AuthState> {
   };
 }
 
+/**
+ * Token validado da sessão, sem redirecionar (para componentes auxiliares,
+ * como o cabeçalho). Mesmas checagens de `requireAccessToken`.
+ */
+export async function getAuthToken(): Promise<string | null> {
+  await connection();
+  const supabase = await createSupabaseServerClient();
+  if (!supabase) return null;
+  const { data, error } = await supabase.auth.getClaims();
+  if (error || !data?.claims?.sub) return null;
+  const { data: sessionData } = await supabase.auth.getSession();
+  const token = sessionData.session?.access_token;
+  if (!token) return null;
+  const tokenClaims = await supabase.auth.getClaims(token);
+  return tokenClaims.error || tokenClaims.data?.claims.sub !== data.claims.sub ? null : token;
+}
+
 export type AccessTokenState =
   | { status: "ok"; user: AuthenticatedUser; accessToken: string }
   | { status: "not-configured" };

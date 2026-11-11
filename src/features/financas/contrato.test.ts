@@ -96,12 +96,12 @@ describe("schemas compartilhados", () => {
     expect(categoriaCriarSchema.safeParse({ nome: "A", tipo: "TRANSFERENCIA" }).success).toBe(false);
   });
 
-  it("conta: campos vazios são omitidos e o saldo vira decimal exato", () => {
+  it("conta: saldo vazio é omitido, data vazia vira hoje (Brasília) e o saldo vira decimal exato", () => {
     const vazia = contaCriarSchema.parse({ nome: "Carteira", tipo: "CARTEIRA", saldoInicial: "", dataSaldoInicial: "" });
-    expect(JSON.stringify(contaCriarPayload(vazia))).toBe('{"nome":"Carteira","tipo":"CARTEIRA"}');
+    expect(JSON.stringify(contaCriarPayload(vazia, "2026-11-10"))).toBe('{"nome":"Carteira","tipo":"CARTEIRA","dataSaldoInicial":"2026-11-10"}');
 
     const completa = contaCriarSchema.parse({ nome: "Conjunta", tipo: "CORRENTE", saldoInicial: "-1.234,50", dataSaldoInicial: "2026-10-01" });
-    expect(JSON.stringify(contaCriarPayload(completa))).toBe(
+    expect(JSON.stringify(contaCriarPayload(completa, "2026-11-10"))).toBe(
       '{"nome":"Conjunta","tipo":"CORRENTE","saldoInicial":-1234.50,"dataSaldoInicial":"2026-10-01"}',
     );
   });
@@ -190,9 +190,9 @@ describe("apresentação de lançamentos", () => {
     expect(v).toMatchObject({ valor: "189,90", competencia: "2026-11", imovelId: "7", efetivadoEm: "", observacao: "" });
   });
 
-  it("não oferece EFETIVADO para lançamento cancelado", () => {
+  it("cancelado não muda de situação (nem reativação, nem efetivação)", () => {
     const cancelado = lista.find((l) => l.id === LANC_CANCELADO)!;
-    expect(statusPermitidos(cancelado.status)).toEqual(["PREVISTO", "CANCELADO"]);
+    expect(statusPermitidos(cancelado.status)).toEqual(["CANCELADO"]);
     expect(statusPermitidos(null)).toEqual(["PREVISTO", "EFETIVADO", "CANCELADO"]);
   });
 });

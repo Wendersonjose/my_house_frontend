@@ -93,10 +93,17 @@ export function valoresIniciais(l: Lancamento | null, competenciaAtual: Competen
 }
 
 /**
- * Situações permitidas no formulário. Um lançamento cancelado não pode ser
- * marcado como efetivado (o PATCH /pagar devolve 409 nesse caso; o PUT não
- * impede, então o frontend aplica a mesma regra).
+ * Situações permitidas no formulário. Um lançamento cancelado não muda de
+ * situação: permitir CANCELADO → PREVISTO abriria o caminho
+ * CANCELADO → PREVISTO → EFETIVADO, contornando a regra do PATCH /pagar
+ * (409 para cancelado). A reativação depende de decisão de negócio no
+ * backend (docs/AUDITORIA_BACKEND_PENDENCIAS.md).
  */
 export function statusPermitidos(statusOriginal: StatusLancamento | null): StatusLancamento[] {
-  return statusOriginal === "CANCELADO" ? ["PREVISTO", "CANCELADO"] : [...STATUS_LANCAMENTO];
+  return statusOriginal === "CANCELADO" ? ["CANCELADO"] : [...STATUS_LANCAMENTO];
+}
+
+/** Regra aplicada também na Server Action, antes do PUT. */
+export function transicaoPermitida(de: StatusLancamento, para: StatusLancamento): boolean {
+  return statusPermitidos(de).includes(para);
 }

@@ -4,6 +4,7 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { resolveFamilyAccess } from "@/features/familia/access";
+import { currentCivilDate } from "@/lib/dates";
 import { actionErrorFromApi, invalidInput, unavailable, type ActionFailure, type ActionResult } from "@/lib/actions/result";
 
 import {
@@ -16,6 +17,7 @@ import {
   renomearCategoria,
   type Acesso,
 } from "./api";
+import { transicaoPermitida } from "./lancamentos";
 import {
   categoriaCriarPayload,
   categoriaCriarSchema,
@@ -105,7 +107,7 @@ export async function criarContaAction(input: unknown): Promise<ActionResult> {
   const a = await acesso("/financas/contas");
   if (isFailure(a)) return a;
 
-  const result = await criarConta(a, contaCriarPayload(parsed.data));
+  const result = await criarConta(a, contaCriarPayload(parsed.data, currentCivilDate(new Date())));
   if (!result.ok) return actionErrorFromApi(result.error);
   refresh();
   return { ok: true, message: `Conta "${result.data.nome}" criada.`, data: undefined };
@@ -125,16 +127,17 @@ export async function salvarLancamentoAction(id: string | null, input: unknown):
   if (isFailure(a)) return a;
 
   if (id) {
-    // O PUT do backend aceitaria CANCELADO → EFETIVADO; o PATCH /pagar recusa (409).
-    // Aplicamos a mesma regra aqui, no servidor, e não só no formulário.
+    // O PUT do backend aceita qualquer mudança de situação; o PATCH /pagar recusa
+    // cancelado (409). Aplicamos aqui, no servidor, a mesma regra do formulário:
+    // cancelado é final (inclusive contra o caminho CANCELADO → PREVISTO → EFETIVADO).
     const atual = await buscarLancamento(a, id);
     if (!atual.ok) return actionErrorFromApi(atual.error, { not_found: "Lançamento não encontrado nesta família." });
-    if (atual.data.status === "CANCELADO" && parsed.data.status === "EFETIVADO") {
+    if (!transicaoPermitida(atual.data.status, parsed.data.status)) {
       return {
         ok: false,
         kind: "conflict",
-        message: "Um lançamento cancelado não pode ser marcado como efetivado.",
-        fieldErrors: { status: "Lançamento cancelado não pode ser efetivado." },
+        message: "Um lançamento cancelado não pode mudar de situação.",
+        fieldErrors: { status: "Lançamento cancelado não pode mudar de situação." },
       };
     }
   }

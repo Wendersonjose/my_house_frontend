@@ -11,6 +11,7 @@ import { FormField, fieldA11y } from "@/components/forms/form-field";
 import { applyServerFieldErrors } from "@/components/forms/server-errors";
 import { selectClass } from "@/components/forms/styles";
 import { useHydrated } from "@/components/forms/use-hydrated";
+import { useSubmitLock } from "@/components/forms/use-submit-lock";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { ActionResult } from "@/lib/actions/result";
@@ -26,18 +27,20 @@ export function ContaForm({ action = criarContaAction }: { action?: (v: Input) =
   const [result, setResult] = useState<ActionResult | null>(null);
   const [pending, startTransition] = useTransition();
   const hydrated = useHydrated();
+  const lock = useSubmitLock();
   const form = useForm<Input, unknown, z.output<typeof contaCriarSchema>>({
     resolver: zodResolver(contaCriarSchema),
     defaultValues: VAZIO,
   });
   const { errors } = form.formState;
   const saldoDica = "Valor na data informada, como 1.234,56. Use sinal de menos para saldo negativo.";
-  const dataDica = "Se ficar em branco, a API registra R$ 0,00 e a data de hoje.";
+  const dataDica = "Se ficar em branco, usamos a data de hoje (horário de Brasília). Saldo em branco vira R$ 0,00.";
 
   const onSubmit = form.handleSubmit(() =>
     startTransition(async () => {
       // Envia os valores digitados; o servidor valida de novo com o mesmo schema.
-      const r = await action(form.getValues());
+      const r = await lock(() => action(form.getValues()));
+      if (!r) return;
       setResult(r);
       if (r.ok) form.reset(VAZIO);
       else applyServerFieldErrors(form.setError, r.fieldErrors, ["nome", "tipo", "saldoInicial", "dataSaldoInicial"]);

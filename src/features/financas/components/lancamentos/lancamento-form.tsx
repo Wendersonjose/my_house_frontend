@@ -13,6 +13,7 @@ import { FormField, fieldA11y } from "@/components/forms/form-field";
 import { applyServerFieldErrors } from "@/components/forms/server-errors";
 import { selectClass } from "@/components/forms/styles";
 import { useHydrated } from "@/components/forms/use-hydrated";
+import { useSubmitLock } from "@/components/forms/use-submit-lock";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -76,6 +77,7 @@ export function LancamentoForm({
   const [result, setResult] = useState<ActionResult | null>(null);
   const [pending, startTransition] = useTransition();
   const hydrated = useHydrated();
+  const lock = useSubmitLock();
   const form = useForm<LancamentoFormValues, unknown, Output>({
     resolver: zodResolver(lancamentoSchema),
     defaultValues: inicial,
@@ -89,7 +91,7 @@ export function LancamentoForm({
   const onSubmit = form.handleSubmit(() =>
     startTransition(async () => {
       // Envia os valores digitados; o servidor valida de novo com o mesmo schema.
-      const r = await salvar(id, form.getValues());
+      const r = await lock(() => salvar(id, form.getValues()));
       if (r) {
         setResult(r);
         if (!r.ok) applyServerFieldErrors(form.setError, r.fieldErrors, CAMPOS);
@@ -214,7 +216,7 @@ export function LancamentoForm({
         <FormField
           id="lanc-status"
           label="Situação"
-          hint={statusOriginal === "CANCELADO" ? "Lançamento cancelado não pode ser marcado como efetivado." : undefined}
+          hint={statusOriginal === "CANCELADO" ? "Lançamento cancelado não pode mudar de situação." : undefined}
           error={e("status")}
           required
         >

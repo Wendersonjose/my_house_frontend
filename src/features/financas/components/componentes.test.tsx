@@ -173,7 +173,8 @@ describe("Contas", () => {
 
   it("não exibe zero quando o saldo não vem na resposta", () => {
     render(<ContasLista contas={[{ ...contas[0], saldoInicial: null }]} />);
-    expect(screen.getByText("Não informado")).toBeInTheDocument();
+    expect(screen.getAllByText("Não informado").length).toBeGreaterThan(0);
+    expect(screen.queryByText("R$ 0,00")).toBeNull();
   });
 
   it("valida o saldo no formato brasileiro e envia os valores digitados", async () => {
@@ -225,11 +226,11 @@ describe("LancamentoForm", () => {
     expect(screen.getByText(/não é confirmação bancária/)).toBeInTheDocument();
   });
 
-  it("não oferece Efetivado para lançamento cancelado", () => {
+  it("lançamento cancelado não oferece outra situação", () => {
     const cancelado = lancamentos.find((l) => l.status === "CANCELADO")!;
     render(<LancamentoForm {...props} id={cancelado.id} inicial={valoresIniciais(cancelado, "2026-11")} statusOriginal="CANCELADO" salvar={vi.fn()} />);
     const status = screen.getByLabelText(/^Situação/) as HTMLSelectElement;
-    expect([...status.options].map((o) => o.value)).toEqual(["PREVISTO", "CANCELADO"]);
+    expect([...status.options].map((o) => o.value)).toEqual(["CANCELADO"]);
   });
 
   it("valida campos obrigatórios e envia os valores digitados", async () => {

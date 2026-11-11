@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { Loader2 } from "lucide-react";
 
 import {
@@ -37,6 +37,7 @@ export function ConfirmDialog({
 }) {
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
+  const running = useRef(false);
 
   return (
     <AlertDialog open={open} onOpenChange={(next) => (!pending ? setOpen(next) : undefined)}>
@@ -54,8 +55,15 @@ export function ConfirmDialog({
             disabled={pending}
             onClick={() =>
               startTransition(async () => {
-                await onConfirm();
-                setOpen(false);
+                // Trava síncrona: um segundo clique antes do re-render não repete a ação.
+                if (running.current) return;
+                running.current = true;
+                try {
+                  await onConfirm();
+                  setOpen(false);
+                } finally {
+                  running.current = false;
+                }
               })
             }
           >

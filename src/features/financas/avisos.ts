@@ -7,6 +7,11 @@ export const AVISOS = {
   criado: "Lançamento criado.",
   editado: "Alterações salvas.",
   pago: "Pagamento registrado. O lançamento foi marcado como efetivado.",
+  "imovel-criado": "Imóvel cadastrado.",
+  "imovel-editado": "Alterações do imóvel salvas.",
+  "documento-enviado": "Documento enviado.",
+  "documento-editado": "Informações do documento salvas.",
+  "documento-excluido": "Documento excluído. Ele deixa de aparecer na lista; a API mantém o registro (exclusão lógica).",
 } as const;
 
 export type CodigoAviso = keyof typeof AVISOS;

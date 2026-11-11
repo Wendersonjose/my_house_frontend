@@ -1,37 +1,53 @@
 import { Users } from "lucide-react";
 
+import { ApiErrorState } from "@/components/feedback/api-error-state";
 import { StatusPanel } from "@/components/feedback/status-panel";
-import type { FamilyContextUnavailableReason } from "@/lib/family/context";
+import { SessionExpiredAction } from "@/features/auth/components/session-expired-action";
+import type { FamilyContext } from "@/lib/family/context";
+import { rotuloPapel } from "@/lib/family/selecao";
 
-const TEXTO: Record<FamilyContextUnavailableReason, { title: string; body: string; dev?: string }> = {
-  "descoberta-pendente": {
-    title: "Família ainda não identificada",
-    body: "A identificação automática da família do usuário ainda não está disponível na API. Os dados da família ficam bloqueados até que o vínculo possa ser confirmado.",
-    dev: "Em desenvolvimento local, defina APP_DEV_FAMILY_ID para homologar. O Spring continua verificando o vínculo.",
-  },
-  "configuracao-invalida": {
-    title: "Identificador de família inválido",
-    body: "A família configurada para homologação não é um UUID válido.",
-  },
-  "bloqueada-no-ambiente": {
-    title: "Família de homologação bloqueada neste ambiente",
-    body: "Um identificador fixo de família só é aceito em desenvolvimento local ou em ambiente explicitamente isolado.",
-  },
-};
+import { FamiliaSeletor } from "./familia-seletor";
 
-/** Estado exibido quando não há contexto de família autorizado para consultar a API. */
+/**
+ * Estado exibido quando não há família selecionada para consultar a API:
+ * sem vínculo ativo, várias famílias aguardando escolha ou falha ao consultar
+ * GET /familias/minhas. Nenhum dado de família é buscado nesses casos.
+ */
 export function FamilyUnavailableState({
-  motivo,
-  showDevHint = process.env.NODE_ENV === "development",
+  contexto,
+  returnTo,
 }: {
-  motivo: FamilyContextUnavailableReason;
-  showDevHint?: boolean;
+  contexto: Exclude<FamilyContext, { status: "selecionada" }>;
+  returnTo: string;
 }) {
-  const { title, body, dev } = TEXTO[motivo];
+  if (contexto.status === "nenhuma") {
+    return (
+      <StatusPanel icon={Users} title="Nenhuma família vinculada" role="status">
+        <p>
+          Sua conta não tem vínculo ativo com nenhuma família. Os dados financeiros, documentos e o cadastro de imóveis
+          ficam indisponíveis até que um administrador da família inclua você.
+        </p>
+      </StatusPanel>
+    );
+  }
+  if (contexto.status === "escolher") {
+    return (
+      <StatusPanel icon={Users} title="Escolha a família" tone="info" role="status">
+        <p>Sua conta participa de mais de uma família. Escolha qual deseja consultar; dá para trocar depois em Configurações.</p>
+        <FamiliaSeletor
+          familias={contexto.familias.map((f) => ({ familiaId: f.familiaId, nome: f.nome, papel: rotuloPapel(f.papel) }))}
+          atual={null}
+          destino={returnTo}
+        />
+      </StatusPanel>
+    );
+  }
   return (
-    <StatusPanel icon={Users} title={title} tone="warning" role="status">
-      <p>{body}</p>
-      {showDevHint && dev ? <p>{dev}</p> : null}
-    </StatusPanel>
+    <ApiErrorState
+      error={contexto.error}
+      retryHref={returnTo}
+      recurso="as suas famílias"
+      sessionAction={<SessionExpiredAction returnTo={returnTo} />}
+    />
   );
 }

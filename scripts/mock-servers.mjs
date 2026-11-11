@@ -11,8 +11,10 @@
  *
  * Todos os dados, e-mails e senhas são FICTÍCIOS e valem apenas aqui.
  * Cenários por usuário (senha de todos: senha-ficticia-123):
- *  - casal@minhacasa.test       → 200 com resumos fictícios
- *  - sem-vinculo@minhacasa.test → 403 (sem vínculo com a família)
+ *  - casal@minhacasa.test       → uma família (ADMIN), seleção automática
+ *  - membro@minhacasa.test      → uma família como MEMBRO (sem cadastro/edição de imóveis)
+ *  - duas@minhacasa.test        → duas famílias (MEMBRO em uma, ADMIN na outra): escolha explícita
+ *  - sem-vinculo@minhacasa.test → nenhuma família ([] em /familias/minhas; 403 nas rotas de família)
  *  - falha@minhacasa.test       → 500 (backend com erro)
  *  - rede@minhacasa.test        → conexão encerrada (falha de rede)
  *  - expira@minhacasa.test      → token expira em 20 s e não renova
@@ -31,6 +33,8 @@ const PASSWORD = "senha-ficticia-123";
 
 const USERS = {
   "casal@minhacasa.test": { id: "aaaaaaaa-0000-4000-8000-000000000001", ttl: 3600 },
+  "membro@minhacasa.test": { id: "aaaaaaaa-0000-4000-8000-000000000006", ttl: 3600 },
+  "duas@minhacasa.test": { id: "aaaaaaaa-0000-4000-8000-000000000007", ttl: 3600 },
   "sem-vinculo@minhacasa.test": { id: "aaaaaaaa-0000-4000-8000-000000000002", ttl: 3600 },
   "falha@minhacasa.test": { id: "aaaaaaaa-0000-4000-8000-000000000003", ttl: 3600 },
   "rede@minhacasa.test": { id: "aaaaaaaa-0000-4000-8000-000000000004", ttl: 3600 },
@@ -161,6 +165,29 @@ const RESUMOS = [
 const estado = criarEstado(MOCK_FAMILY_ID, [USERS["casal@minhacasa.test"].id, "aaaaaaaa-0000-4000-8000-000000000009"]);
 prepararEstadoExtra(estado, USERS["casal@minhacasa.test"].id);
 
+// Segunda família fictícia, para testar escolha, troca e isolamento de dados.
+const FAMILIA_BETA = "22222222-2222-4222-8222-222222222222";
+const estadoBeta = criarEstado(FAMILIA_BETA, [USERS["duas@minhacasa.test"].id, "aaaaaaaa-0000-4000-8000-000000000008"]);
+estadoBeta.imoveis = estado.imoveis; // GET /imoveis mistura as famílias do usuário (como na API real)
+estado.imoveis.push({ ...estado.imoveis[1], id: 21, descricao: "Chácara fictícia (Beta)", familiaId: FAMILIA_BETA, cidade: "Vila Ilustrativa", uf: "MG", valorImovel: "180000.00" });
+estadoBeta.documentos = [];
+for (const l of estadoBeta.lancamentos) {
+  l.descricao = `${l.descricao} (Beta)`;
+  if (l.imovelId !== null) l.imovelId = 21;
+}
+const ESTADOS = { [MOCK_FAMILY_ID]: estado, [FAMILIA_BETA]: estadoBeta };
+const NOMES = { [MOCK_FAMILY_ID]: "Casa da Família Exemplo", [FAMILIA_BETA]: "Família Beta (fictícia)" };
+
+/** Vínculos ativos por usuário (o que GET /familias/minhas devolve). */
+function vinculos(usuarioId) {
+  const u = (email) => USERS[email].id;
+  if (usuarioId === u("duas@minhacasa.test")) return [[FAMILIA_BETA, "ADMIN"], [MOCK_FAMILY_ID, "MEMBRO"]];
+  if (usuarioId === u("membro@minhacasa.test")) return [[MOCK_FAMILY_ID, "MEMBRO"]];
+  if (usuarioId === u("sem-vinculo@minhacasa.test")) return [];
+  return [[MOCK_FAMILY_ID, "ADMIN"]];
+}
+const vinculosOrdenados = (usuarioId) => vinculos(usuarioId).sort((a, b) => NOMES[a[0]].localeCompare(NOMES[b[0]]));
+
 async function lerBruto(req) {
   const partes = [];
   for await (const chunk of req) partes.push(chunk);
@@ -182,9 +209,13 @@ const springServer = createServer(async (req, res) => {
   }
   if (scenario === "falha") return send(res, 500, { status: 500, error: "Internal Server Error", path: url.pathname });
 
+  // GET /familias/minhas: só vínculos ativos do usuário do token, por nome.
+  if (url.pathname === "/familias/minhas" && req.method === "GET") {
+    return send(res, 200, JSON.stringify(vinculosOrdenados(claims.sub).map(([id, papel]) => ({ id, nome: NOMES[id], papel }))));
+  }
+
   // Imóveis sem familiaId na rota: restritos aos vínculos do usuário.
   if (url.pathname === "/imoveis" || url.pathname.startsWith("/imoveis/")) {
-    if (scenario === "sem-vinculo") return url.pathname === "/imoveis" ? send(res, 200, "[]") : send(res, 404, { mensagem: "Imóvel não encontrado" });
     const raw = req.method === "PATCH" ? await lerBruto(req) : Buffer.alloc(0);
     let corpo = {};
     try {
@@ -192,7 +223,7 @@ const springServer = createServer(async (req, res) => {
     } catch {
       return send(res, 400, { status: 400, error: "Bad Request" });
     }
-    const r = rotearImoveis(estado, req.method, url.pathname, corpo);
+    const r = rotearImoveis(estado, req.method, url.pathname, corpo, vinculos(claims.sub).map(([id]) => id));
     if (!r) return send(res, 405, { status: 405, error: "Method Not Allowed" });
     return r[1] === null ? res.writeHead(r[0]).end() : send(res, r[0], r[1]);
   }
@@ -201,10 +232,12 @@ const springServer = createServer(async (req, res) => {
   if (!familia) return send(res, 404, { timestamp: new Date().toISOString(), status: 404, error: "Not Found", path: url.pathname });
   const familiaId = familia[1];
   if (!/^[0-9a-f-]{36}$/i.test(familiaId)) return send(res, 400, { status: 400, error: "Bad Request", path: url.pathname });
-  if (scenario === "sem-vinculo" || familiaId !== MOCK_FAMILY_ID) {
+  const vinculo = vinculos(claims.sub).find(([id]) => id === familiaId.toLowerCase());
+  if (!vinculo) {
     res.writeHead(403, { "WWW-Authenticate": 'Bearer error="insufficient_scope"' }).end();
     return;
   }
+  const estadoFamilia = ESTADOS[vinculo[0]];
 
   if (req.method === "POST" && url.pathname === `/familias/${familiaId}/imoveis`) {
     const raw = await lerBruto(req);
@@ -214,13 +247,13 @@ const springServer = createServer(async (req, res) => {
     } catch {
       return send(res, 400, { status: 400, error: "Bad Request" });
     }
-    const [status, body] = cadastrarImovel(estado, corpo, claims.sub === USERS["casal@minhacasa.test"].id);
+    const [status, body] = cadastrarImovel(estadoFamilia, corpo, vinculo[1] === "ADMIN");
     return body === null ? res.writeHead(status).end() : send(res, status, body);
   }
 
   if (url.pathname.startsWith(`/familias/${familiaId}/documentos`)) {
     const raw = req.method === "POST" || req.method === "PUT" ? await lerBruto(req) : Buffer.alloc(0);
-    const r = await rotearDocumentos(estado, claims.sub, req.method, url, raw, req.headers["content-type"]);
+    const r = await rotearDocumentos(estadoFamilia, claims.sub, req.method, url, raw, req.headers["content-type"]);
     if (!r) return send(res, 404, { status: 404, error: "Not Found", path: url.pathname });
     if (r.body === null) return res.writeHead(r.status).end();
     if (Buffer.isBuffer(r.body)) {
@@ -232,7 +265,8 @@ const springServer = createServer(async (req, res) => {
 
   if (req.method === "GET" && url.pathname === `/familias/${familiaId}/financas/resumo`) {
     // Números escritos como no Jackson (BigDecimal → número JSON).
-    const body = `[${RESUMOS.map(
+    // A família Beta tem histórico menor, para evidenciar a troca de família.
+    const body = `[${(estadoFamilia === estadoBeta ? RESUMOS.slice(1, 2) : RESUMOS).map(
       ([mes, re, de, rp, dp]) =>
         `{"familiaId":"${familiaId}","mesReferencia":"${mes}","receitasEfetivadas":${re},"despesasEfetivadas":${de},"receitasPrevistas":${rp},"despesasPrevistas":${dp}}`,
     ).join(",")}]`;
@@ -249,7 +283,7 @@ const springServer = createServer(async (req, res) => {
       return send(res, 400, { status: 400, error: "Bad Request" });
     }
   }
-  const resposta = rotear(estado, claims.sub, req.method, url.pathname, url.searchParams, corpo);
+  const resposta = rotear(estadoFamilia, claims.sub, req.method, url.pathname, url.searchParams, corpo);
   if (!resposta) return send(res, 404, { timestamp: new Date().toISOString(), status: 404, error: "Not Found", path: url.pathname });
   const [status, body] = resposta;
   if (body === null) {

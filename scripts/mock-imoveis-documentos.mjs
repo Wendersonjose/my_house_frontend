@@ -66,11 +66,16 @@ function aplicar(imovel, body, parcial) {
 }
 
 /** Rotas sem família na URL. Retorna [status, corpo|null] ou null. */
-export function rotearImoveis(estado, method, path, body) {
-  if (path === "/imoveis" && method === "GET") return [200, `[${daFamilia(estado).map(imovelJson).join(",")}]`];
+/**
+ * Rotas sem família na URL. `familiasDoUsuario` reproduz o findAllAutorizados:
+ * imóveis de TODAS as famílias com vínculo ativo, sem indicar a família.
+ */
+export function rotearImoveis(estado, method, path, body, familiasDoUsuario = [estado.familiaId]) {
+  const visiveis = estado.imoveis.filter((i) => familiasDoUsuario.includes(i.familiaId));
+  if (path === "/imoveis" && method === "GET") return [200, `[${visiveis.map(imovelJson).join(",")}]`];
   const m = /^\/imoveis\/(\d+)$/.exec(path);
   if (!m) return null;
-  const imovel = daFamilia(estado).find((i) => String(i.id) === m[1]);
+  const imovel = visiveis.find((i) => String(i.id) === m[1]);
   if (!imovel) return [404, JSON.stringify({ mensagem: "Imóvel não encontrado" })];
   if (method === "GET") return [200, imovelJson(imovel)];
   if (method === "PATCH") {
@@ -90,7 +95,7 @@ export function cadastrarImovel(estado, body, ehAdmin) {
     return [400, JSON.stringify({ status: 400, erros: [{ campo: "descricao", mensagem: "não deve estar em branco" }] })];
   }
   if (body.cnm && estado.imoveis.some((i) => i.cnm === body.cnm)) return [409, JSON.stringify({ mensagem: "Já existe um imóvel cadastrado com este CNM." })];
-  const novo = { id: estado.proximoImovelId++, familiaId: estado.familiaId, createdAt: agora() };
+  const novo = { id: Math.max(99, ...estado.imoveis.map((i) => i.id)) + 1, familiaId: estado.familiaId, createdAt: agora() };
   for (const c of CAMPOS) novo[c] = null;
   aplicar(novo, body, false);
   estado.imoveis.push(novo);

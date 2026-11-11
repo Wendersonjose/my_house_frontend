@@ -52,3 +52,25 @@ export function parseFamiliasMinhas(v: JsonValue | undefined): FamiliaVinculada[
     }),
   );
 }
+
+/**
+ * Imóveis podem ser alterados quando o usuário é ADMIN em TODAS as suas
+ * famílias: `GET /imoveis` não informa a família de cada imóvel (BACK-003),
+ * então só assim o papel vale para qualquer imóvel da lista. A API publicada
+ * não exige ADMIN no PATCH (BACK-004); esta é a regra do proprietário.
+ */
+export function podeAlterarImoveis(familias: FamiliaVinculada[]): boolean {
+  return familias.length > 0 && familias.every((f) => f.papel === "ADMIN");
+}
+
+/**
+ * Imóveis só aparecem como opção (lançamentos, documentos, filtros) quando o
+ * usuário tem uma única família: com várias, a lista da API mistura imóveis
+ * de famílias diferentes sem identificá-las.
+ */
+export function imoveisComoOpcao(familias: FamiliaVinculada[]): boolean {
+  return familias.length === 1;
+}
+
+export const ROTULO_PAPEL: Record<string, string> = { ADMIN: "Administrador", MEMBRO: "Membro" };
+export const rotuloPapel = (papel: string | null) => (papel ? (ROTULO_PAPEL[papel] ?? papel) : "Papel não informado");

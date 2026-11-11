@@ -4,10 +4,10 @@ Aplicativo privado para acompanhar a compra de um imóvel, sua documentação e 
 Cada pessoa entra com a própria conta; membros ativos da mesma família consultam a visão compartilhada, e o Spring
 decide autoria e acesso.
 
-> **Situação:** todos os módulos com contrato publicado no Swagger estão implementados: login, painel, imóveis,
-> finanças (categorias, contas, lançamentos), pagamentos, documentos e configurações. Imóveis (`GET /imoveis`,
-> `GET·PATCH /imoveis/{id}`) funciona sem família. As demais telas seguem **bloqueadas em produção** até o backend
-> publicar `GET /familias/minhas`. Nada foi homologado contra o Railway. Veja
+> **Situação:** todos os módulos com contrato publicado estão implementados e a **família agora é descoberta pela
+> API** (`GET /familias/minhas`): uma família é selecionada automaticamente, várias pedem escolha e nenhuma mostra
+> estado vazio. Fluxos testados com API simulada; contra o Railway só foi confirmado o 401 sem token. Homologação
+> autenticada: [`docs/CHECKLIST_HOMOLOGACAO.md`](docs/CHECKLIST_HOMOLOGACAO.md). Contratos e pendências:
 > [`docs/INVENTARIO_SWAGGER_FRONTEND.md`](docs/INVENTARIO_SWAGGER_FRONTEND.md) e
 > [`docs/PENDENCIAS_INTEGRACAO_BACKEND.md`](docs/PENDENCIAS_INTEGRACAO_BACKEND.md).
 
@@ -68,8 +68,6 @@ Abra `http://localhost:3000`. Sem sessão, qualquer rota privada leva a `/login`
 | `NEXT_PUBLIC_SUPABASE_URL` | proxy e servidor | URL do projeto Supabase |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | proxy e servidor | Chave **publishable**. Nunca use `service_role`/secret |
 | `SPRING_API_BASE_URL` | somente servidor | Ex.: `http://localhost:8080`. Único host que recebe o `Authorization` |
-| `APP_DEV_FAMILY_ID` | somente servidor | UUID da família para homologação. Aceito só em `next dev` ou com `APP_ISOLATED_ENVIRONMENT=true` |
-| `APP_ISOLATED_ENVIRONMENT` | somente servidor | `true` apenas em ambiente explicitamente isolado, por exemplo `next start` local |
 
 Sem configuração, a interface mostra um estado explícito ("Autenticação não configurada", "API não configurada",
 "Família ainda não identificada") e não exibe dados.
@@ -94,7 +92,7 @@ branch ou commit do backend foi criado ou alterado.
 - Desde a auditoria anterior (`c3e9482`), mudaram apenas os imóveis: consultas autorizadas por usuário
   (`findAllAutorizados`/`findByIdAutorizado`), cadastro em `POST /familias/{familiaId}/imoveis` com papel ADMIN
   (`verificarAdministrador`) e vínculo em `fin_imovel_familia`. Controllers, DTOs e services financeiros não mudaram.
-- `GET /familias/minhas` **não existe**. Nenhuma rota equivalente foi criada no frontend.
+- `GET /familias/minhas` **publicado em 11/11/2026** e integrado (ver [Descoberta de família](#descoberta-de-família)).
 - A matriz abaixo descreve o **código**. Não foi possível provar quais rotas estão publicadas no Railway: sem JWT, a
   API responde 401 a qualquer caminho, inclusive aos inexistentes. O OpenAPI fica desligado fora do perfil `dev`, e o
   preflight CORS também volta 401. Nenhuma requisição autenticada ou de escrita foi feita em produção.
@@ -138,7 +136,7 @@ saem **sem mensagem**, por causa de `include-message=never`. O frontend trata to
 | E | Pagamentos (vencidos, a vencer, histórico) e documentos (envio, download, edição e exclusão lógica) | Concluída na branch `feat/conclusao-modulos-swagger` |
 
 Todas as telas com escopo de família passam por `requireFamilyScope` (páginas) ou `resolveFamilyAccess` (Server
-Actions). Sem o endpoint de descoberta, a produção mostra "Família ainda não identificada" e não consulta nem altera dados.
+Actions), que resolvem a família com `GET /familias/minhas`. Sem família selecionada, nada é consultado nem alterado.
 
 ### Imóveis, pagamentos, documentos e painel
 
@@ -295,7 +293,7 @@ Contratos conferidos no OpenAPI publicado (`/v3/api-docs` do Railway, 23 operaç
 
 | Recurso | Operações publicadas | Situação no frontend |
 | --- | --- | --- |
-| Famílias | **`GET /familias/minhas` não existe** | **Bloqueado**: sem descoberta de família, as telas financeiras ficam indisponíveis em produção |
+| Famílias | `GET /familias/minhas` (publicado depois desta seção) | Integrado: ver [Descoberta de família](#descoberta-de-família) |
 | Categorias | `GET·POST …/categorias`, `GET·PUT·DELETE …/{id}` | Integrado |
 | Contas | `GET·POST …/contas` | Integrado |
 | Lançamentos | `GET·POST …/lancamentos` (`mes`, `imovelId`), `GET·PUT …/{id}` | Integrado |
@@ -306,6 +304,25 @@ Contratos conferidos no OpenAPI publicado (`/v3/api-docs` do Railway, 23 operaç
 O OpenAPI não declara esquema de segurança nem respostas de erro; as regras de JWT, vínculo e códigos 400/403/404/409
 foram confirmadas no código do backend (`main`). "Integrado" significa que o frontend chama o endpoint real pelo
 cliente Spring; os fluxos foram exercitados com `fetch` simulado e com a API simulada local, **não** contra o Railway.
+
+## Descoberta de família
+
+| Situação devolvida por `GET /familias/minhas` | Comportamento |
+| --- | --- |
+| Uma família ativa | Selecionada automaticamente; nome no cabeçalho e papel em Configurações |
+| Várias famílias | As telas com família pedem a escolha; troca em Configurações, que volta ao painel com os dados da família escolhida |
+| Nenhuma | Estado "Nenhuma família vinculada"; nada é consultado nem enviado |
+| 401 / erro / rede | Estado de sessão expirada ou de erro; nenhuma família é presumida |
+
+- A consulta é feita **no servidor**, com o JWT da sessão Supabase; o navegador nunca envia o identificador do usuário.
+- A preferência fica no cookie httpOnly `mc-familia` e só vale se estiver na lista devolvida pela API; um valor
+  adulterado ou de vínculo encerrado é ignorado. O cookie é apagado ao sair.
+- O Spring continua autorizando cada requisição (403 sem vínculo); a seleção é só contexto de navegação.
+- `APP_DEV_FAMILY_ID` e `APP_ISOLATED_ENVIRONMENT` foram removidos: a API simulada local também responde
+  `/familias/minhas`.
+- **Imóveis:** cadastro só para ADMIN da família atual; edição só para quem é ADMIN em **todas** as suas famílias
+  (a API não informa a família de cada imóvel). Com mais de uma família, imóveis não aparecem como opção em
+  lançamentos e documentos.
 
 ## Revisão da Entrega C (11/11/2026)
 
@@ -322,7 +339,7 @@ cliente Spring; os fluxos foram exercitados com `fetch` simulado e com a API sim
 | --- | --- | --- |
 | **Testes automatizados** (fixtures, `fetch` simulado) | Centavos, datas civis, redirect seguro, env, cliente HTTP (headers, no-store, 204, 400 com `erros[]`, Problem Details, 401/403/404/409/413/5xx, rede, redirect), DTOs financeiros, schemas, Server Actions (família, 401/403/409, CANCELADO→EFETIVADO), formulários, confirmação, HTML antes da hidratação | `npm test` |
 | **Checagem simulada** (`npm run dev:mock`) | Fluxo no navegador contra Supabase Auth e Spring **falsos** em `127.0.0.1` (JWT ES256 próprio, dados fictícios em memória, com as regras auditadas de categorias, contas, lançamentos e `GET /imoveis`) | `npm run dev:mock` → `http://localhost:3100` |
-| **Integração executada** | Supabase e Spring reais com usuário autorizado | **Não executada**: não há credencial de teste autorizada neste ambiente, as rotas com família dependem de `GET /familias/minhas` e nenhuma escrita foi feita no Railway |
+| **Integração executada** | Supabase e Spring reais com usuário autorizado | **Parcial**: confirmado que o Railway responde 401 sem token ou com token inválido. Leitura e escrita autenticadas pendentes (sem credencial de teste autorizada); roteiro em `docs/CHECKLIST_HOMOLOGACAO.md` |
 
 **Validado no navegador com a API simulada (11/11/2026):** edição de imóvel (inclusive a recusa de apagar campo),
 cadastro de imóvel, pagamento pela agenda com retorno a `/pagamentos`, envio de documento (arquivo acima de 4 MB
@@ -335,7 +352,9 @@ Usuários do modo simulado (senha `senha-ficticia-123`, válidos apenas nos serv
 | E-mail | Cenário |
 | --- | --- |
 | `casal@minhacasa.test` | 200 com competências 2026-11, 2026-10 e 2026-08 (2026-09 fica vazia); finanças com 3 categorias ativas e 1 inativa, 2 contas, 4 lançamentos (1 vencido, 1 cancelado), 1 imóvel autorizado e 1 documento; é ADMIN para cadastrar imóveis |
-| `sem-vinculo@minhacasa.test` | 403, sem vínculo com a família |
+| `sem-vinculo@minhacasa.test` | nenhuma família (`[]` em `/familias/minhas`); estado vazio |
+| `membro@minhacasa.test` | uma família como MEMBRO: sem cadastro nem edição de imóveis |
+| `duas@minhacasa.test` | duas famílias (MEMBRO em uma, ADMIN na outra): escolha explícita, troca em Configurações |
 | `falha@minhacasa.test` | 500, backend com erro |
 | `rede@minhacasa.test` | conexão encerrada (falha de rede) |
 | `expira@minhacasa.test` | token expira em 20 s e o refresh é recusado (sessão expirada) |
@@ -358,6 +377,8 @@ Usuários do modo simulado (senha `senha-ficticia-123`, válidos apenas nos serv
 12. Em `/imoveis`, busque "são exemplo", abra o imóvel, edite o número e tente apagar a cidade (erro no campo).
     Cadastre um imóvel novo só com descrição e valor.
 13. Em `/pagamentos`, registre o pagamento de um vencido e confira que ele vai para o histórico de efetivados.
+15. Entre com `duas@…`: escolha a família, confira o nome no cabeçalho, troque em Configurações e veja os dados
+    mudarem. Com `sem-vinculo@…`, veja o estado vazio; com `membro@…`, veja imóveis sem edição.
 14. Em `/documentos/novo`, tente um arquivo acima de 4 MB (erro) e envie um PDF pequeno. No detalhe, baixe o
     arquivo, edite o tipo e exclua com confirmação.
 
@@ -372,7 +393,7 @@ com um usuário vinculado e o passo 6 com um usuário sem vínculo.
 
 | # | Bloqueio | Evidência | Impacto |
 | --- | --- | --- | --- |
-| 1 | Não existe endpoint de descoberta das famílias do usuário | Reconfirmado em 06/11/2026 em `bd83d09` (`feature/modulo-financas-casal`, igual à `main` do backend): nenhum controller expõe famílias ou membros, apenas `/familias/{familiaId}/…` | O frontend depende de `APP_DEV_FAMILY_ID`, aceito só em dev ou ambiente isolado. Em produção as telas mostram "Família ainda não identificada" (ver proposta abaixo) |
+| 1 | ~~Não existe endpoint de descoberta das famílias do usuário~~ | **Resolvido em 11/11/2026**: `GET /familias/minhas` publicado no Railway | Integrado; `APP_DEV_FAMILY_ID` removido. Ver [Descoberta de família](#descoberta-de-família) |
 | 2 | `GET /imoveis` sem `familiaId` no DTO | Resolvido o escopo (consultas autorizadas por usuário em `994ab47`). Porém o DTO não informa a família, então um usuário com várias famílias vê imóveis de todas | O campo de imóvel do lançamento pode listar imóvel de outra família do mesmo usuário; o Spring recusa (400) ao salvar |
 | 3 | Sem configuração CORS | `SecurityConfig` não define `.cors(...)` | Upload direto do navegador (etapa 5, 10 MB > 4,5 MB da Vercel Function) indisponível |
 | 4 | Documentos: envio de 10 MB | Listagem, detalhe, edição, exclusão lógica e download foram publicados em `bd83d09` (e estão na `main`). O `POST` multipart exige até 12 MB por requisição | Envio integrado até 4 MB por arquivo (limite de 4,5 MB da Vercel Function); de 4 MB a 10 MB depende de upload assinado no backend |
@@ -383,7 +404,7 @@ com um usuário vinculado e o passo 6 com um usuário sem vínculo.
 | 6 | 401 e 403 sem corpo, e 400 de conversão sem `mensagem` | `include-message=never`. `TratadorDeErros` cobre só validação e imóvel | Não bloqueia: o frontend já trata respostas sem corpo |
 | 7 | BigDecimal serializado como número JSON | `DadosResumoCompetencia` usa `BigDecimal` com o Jackson padrão | Não bloqueia: o frontend preserva o texto-fonte. Serializar como string tornaria o contrato mais robusto |
 
-### Proposta de contrato: descoberta de famílias (NÃO implementada)
+### Proposta original de contrato: descoberta de famílias (publicada em 11/11/2026 como `{ id, nome, papel }`)
 
 > Proposta para o backend. Não existe no Spring e o frontend **não** a consome. O frontend só será integrado
 > depois que o contrato real for publicado e confirmado.

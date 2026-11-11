@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { Skeleton } from "@/components/ui/skeleton";
 import { UserMenu } from "@/features/auth/components/user-menu";
+import { FamiliaAtual } from "@/features/familia/components/familia-atual";
 
 import { Brand } from "./brand";
 import { MobileNav } from "./mobile-nav";
@@ -14,7 +15,10 @@ export function AppHeader() {
       <div className="md:hidden">
         <Brand />
       </div>
-      <div className="ml-auto flex items-center gap-1">
+      <div className="ml-auto flex min-w-0 items-center gap-1">
+        <Suspense fallback={null}>
+          <FamiliaAtual />
+        </Suspense>
         <ThemeToggle />
         <Suspense fallback={<Skeleton className="h-9 w-24 rounded-lg" aria-label="Carregando usuário" />}>
           <UserMenu />

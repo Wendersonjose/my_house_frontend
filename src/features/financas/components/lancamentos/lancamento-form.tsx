@@ -60,6 +60,8 @@ export type LancamentoFormProps = {
   categorias: Categoria[];
   /** null = não foi possível consultar imóveis autorizados. */
   imoveis: ImovelResumo[] | null;
+  /** Por que os imóveis não estão disponíveis como opção. */
+  motivoImoveis?: string | null;
   avisos?: string[];
   salvar?: (id: string | null, v: LancamentoFormValues) => Promise<ActionResult>;
 };
@@ -71,6 +73,7 @@ export function LancamentoForm({
   contas,
   categorias,
   imoveis,
+  motivoImoveis,
   avisos = [],
   salvar = salvarLancamentoAction,
 }: LancamentoFormProps) {
@@ -260,22 +263,33 @@ export function LancamentoForm({
         <FormField
           id="lanc-imovel"
           label="Imóvel (opcional)"
-          hint={imoveis === null ? "Não foi possível consultar os imóveis autorizados." : "Precisa estar vinculado a esta família."}
+          hint={imoveis === null ? (motivoImoveis ?? "Não foi possível consultar os imóveis autorizados.") : "Precisa estar vinculado a esta família."}
           error={e("imovelId")}
         >
-          <select
-            {...form.register("imovelId")} defaultValue={inicial.imovelId}
-            {...fieldA11y("lanc-imovel", { hint: "imóvel", error: e("imovelId") })}
-            disabled={imoveis === null}
-            className={selectClass}
-          >
-            <option value="">Nenhum imóvel</option>
-            {(imoveis ?? []).map((i) => (
-              <option key={i.id} value={i.id}>
-                {i.descricao}
-              </option>
-            ))}
-          </select>
+          {imoveis === null ? (
+            <>
+              {/* Sem opções confiáveis: o vínculo atual é mantido como está. */}
+              <input type="hidden" {...form.register("imovelId")} defaultValue={inicial.imovelId} />
+              <select id="lanc-imovel" disabled aria-describedby="lanc-imovel-dica" className={selectClass} value={inicial.imovelId} onChange={() => undefined}>
+                <option value="">Nenhum imóvel</option>
+                {inicial.imovelId ? <option value={inicial.imovelId}>Imóvel atual (mantido)</option> : null}
+              </select>
+            </>
+          ) : (
+            <select
+              {...form.register("imovelId")}
+              defaultValue={inicial.imovelId}
+              {...fieldA11y("lanc-imovel", { hint: "imóvel", error: e("imovelId") })}
+              className={selectClass}
+            >
+              <option value="">Nenhum imóvel</option>
+              {imoveis.map((i) => (
+                <option key={i.id} value={i.id}>
+                  {i.descricao}
+                </option>
+              ))}
+            </select>
+          )}
         </FormField>
 
         <div className="sm:col-span-2">

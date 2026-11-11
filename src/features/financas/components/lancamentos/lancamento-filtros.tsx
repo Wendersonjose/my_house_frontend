@@ -26,6 +26,7 @@ export function LancamentoFiltros({
   filtros,
   competenciaAtual,
   imoveis,
+  motivoImoveis,
   contas,
   categorias,
 }: {
@@ -36,6 +37,7 @@ export function LancamentoFiltros({
   categorias: Categoria[];
   /** null = não foi possível consultar os imóveis autorizados. */
   imoveis: ImovelResumo[] | null;
+  motivoImoveis?: string | null;
 }) {
   const base = filtros.mes ?? competenciaAtual;
   const meses = Array.from({ length: 25 }, (_, i) => shiftCompetencia(base, 12 - i));
@@ -79,7 +81,7 @@ export function LancamentoFiltros({
           </select>
           {imoveis === null ? (
             <p id="filtro-imovel-dica" className="text-xs text-muted-foreground">
-              Não foi possível consultar os imóveis autorizados.
+              {motivoImoveis ?? "Não foi possível consultar os imóveis autorizados."}
             </p>
           ) : null}
         </div>

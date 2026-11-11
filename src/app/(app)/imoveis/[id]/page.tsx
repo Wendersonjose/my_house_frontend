@@ -12,7 +12,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { SessionExpiredAction } from "@/features/auth/components/session-expired-action";
 import { requireApiScope } from "@/features/familia/scope";
 import { aviso } from "@/features/financas/avisos";
-import { buscarImovel, lerImovelId } from "@/features/imoveis/api";
+import { MOTIVO_SEM_PAPEL_IMOVEIS, buscarImovel, lerImovelId } from "@/features/imoveis/api";
+import { podeAlterarImoveis, resolveFamilyContext } from "@/lib/family/context";
 import { ImovelDetalhe } from "@/features/imoveis/components/imovel-detalhe";
 
 export const metadata: Metadata = { title: "Imóvel" };
@@ -26,7 +27,8 @@ async function Conteudo({ params, searchParams }: PageProps<"/imoveis/[id]">) {
   const scope = await requireApiScope(retorno);
   if (!scope.ok) return scope.view;
 
-  const result = await buscarImovel(scope.accessToken, id);
+  const [result, contexto] = await Promise.all([buscarImovel(scope.accessToken, id), resolveFamilyContext(scope.accessToken)]);
+  const podeEditar = (contexto.status === "selecionada" || contexto.status === "escolher") && podeAlterarImoveis(contexto.familias);
   if (!result.ok) {
     return <ApiErrorState error={result.error} retryHref={retorno} recurso="o imóvel" sessionAction={<SessionExpiredAction returnTo={retorno} />} />;
   }
@@ -42,12 +44,14 @@ async function Conteudo({ params, searchParams }: PageProps<"/imoveis/[id]">) {
             Voltar para imóveis
           </Link>
         </Button>
-        <Button asChild size="sm">
-          <Link href={`/imoveis/${id}/editar`}>
-            <Pencil aria-hidden="true" />
-            Editar
-          </Link>
-        </Button>
+        {podeEditar ? (
+          <Button asChild size="sm">
+            <Link href={`/imoveis/${id}/editar`}>
+              <Pencil aria-hidden="true" />
+              Editar
+            </Link>
+          </Button>
+        ) : null}
         <Button asChild variant="outline" size="sm">
           <Link href={`/financas/lancamentos?mes=todas&imovel=${id}`}>
             <ArrowLeftRight aria-hidden="true" />
@@ -61,6 +65,7 @@ async function Conteudo({ params, searchParams }: PageProps<"/imoveis/[id]">) {
           </Link>
         </Button>
       </div>
+      {!podeEditar ? <Notice tone="info">{MOTIVO_SEM_PAPEL_IMOVEIS}</Notice> : null}
       <ImovelDetalhe imovel={result.data} />
     </div>
   );

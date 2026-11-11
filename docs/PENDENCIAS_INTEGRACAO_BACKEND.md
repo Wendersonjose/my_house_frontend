@@ -1,16 +1,21 @@
 # Pendências de integração com o backend
 
-> Consolidado em 11/11/2026 a partir do OpenAPI publicado e da leitura da `main` do backend (`85cd0d1`). Nenhum
+> Consolidado em 11/11/2026 a partir do OpenAPI publicado (24 operações) e da leitura da `main` do backend (`7a87fdc`). Nenhum
 > arquivo do backend foi alterado. A análise detalhada de cada item (evidência com arquivo e linha, contrato
 > proposto, testes de aceitação) está em [`AUDITORIA_BACKEND_PENDENCIAS.md`](AUDITORIA_BACKEND_PENDENCIAS.md); os
 > códigos `BACK-0xx` remetem a ela. Itens novos desta entrega aparecem como **NOVO**.
+
+## Resolvido
+
+| Item | Situação |
+| --- | --- |
+| BACK-001 · `GET /familias/minhas` | **Publicado** no Railway (`[{ id, nome, papel }]`, só vínculos ativos) e integrado ao frontend nesta entrega. Leitura autenticada ainda não homologada (ver checklist) |
 
 ## 1. Endpoint ausente
 
 | Item | Funcionalidade bloqueada | Menor alteração no backend | Ajuste no frontend depois |
 | --- | --- | --- | --- |
-| BACK-001 · `GET /familias/minhas` | **Todas as telas com família em produção**: finanças, pagamentos, documentos, painel e cadastro de imóvel | Expor as famílias do usuário do JWT com `familiaId`, nome, papel e vínculo ativo (dados já existem em `fin_membro`) | Em andamento no backend: branch local `feat/descoberta-familias-usuario` (`14b8295`) com `GET /familias/minhas` → `[{ id, nome, papel }]`, só vínculos ativos. **Ainda não publicado no Swagger.** No frontend, `parseFamiliasMinhas` e `escolherFamilia` (`src/lib/family/selecao.ts`) já leem esse formato; falta chamá-los em `resolveFamilyContext` e guardar a preferência em cookie httpOnly. Nenhuma tela muda |
-| BACK-006 · Membros e papéis | Nomes de autor/responsável; saber se o usuário é ADMIN antes de tentar | `GET /familias/{id}/membros` com `usuarioId`, `nomeExibicao`, `papel` | Trocar "Outro membro da família" pelo nome; esconder ações de ADMIN |
+| BACK-006 · Membros da família | Nomes de autor/responsável e escolha do responsável entre membros ativos (o papel do próprio usuário já vem de `/familias/minhas`) | `GET /familias/{id}/membros` com `usuarioId`, `nomeExibicao`, `papel` | Trocar "Outro membro da família" pelo nome; esconder ações de ADMIN |
 | BACK-003 · Imóveis por família | Filtro de imóvel em lançamentos e documentos sem ambiguidade entre famílias | `GET /familias/{id}/imoveis` (ou `familiaId` no DTO) | Trocar `listarImoveisAutorizados` pela rota com família |
 | **NOVO** · Upload assinado | Envio de arquivos entre 4 MB e 10 MB pelo site | Endpoint que devolva URL assinada de upload do Storage (validação de família, tipo e tamanho no backend) e confirme os metadados depois | Enviar o arquivo direto à URL assinada; manter a Server Action só para os metadados |
 | Saldo, transferências, orçamentos, despesas por categoria/responsável | Indicadores do painel além do resumo por competência | Endpoints de leitura sobre as views V5 já existentes | Novos blocos no painel; nada é estimado até lá |
@@ -29,9 +34,9 @@
 
 | Item | Risco | Menor alteração | Observação |
 | --- | --- | --- | --- |
-| BACK-004 · Edição de imóvel sem ADMIN | Qualquer membro altera dados cartoriais e valores | `verificarAdministrador` no `ImovelService.atualizar` | O frontend avisa a regra, mas **não pode** aplicá-la: não conhece o papel (BACK-006) |
+| BACK-004 · Edição de imóvel sem ADMIN | Qualquer membro altera dados cartoriais e valores **chamando a API diretamente** | `verificarAdministrador` no `ImovelService.atualizar` | O site agora bloqueia: só libera a edição para quem é ADMIN em todas as suas famílias (a API não diz a família de cada imóvel). Não é autorização: a regra precisa existir na API |
 | BACK-005 · Unicidade global de imóvel | 409 revela que o imóvel existe em outra família | Unicidade por família ou mensagem genérica | O frontend mostra mensagem genérica de duplicidade |
-| BACK-003 · `GET /imoveis` mistura famílias | Associação ambígua em lançamentos e documentos | Rota por família | O Spring recusa (400/404) imóvel de outra família; o frontend repassa a mensagem |
+| BACK-003 · `GET /imoveis` mistura famílias | Associação ambígua em lançamentos e documentos | Rota por família | Com mais de uma família, o site não oferece imóveis como opção nem filtro; com uma família, a lista é dela. O Spring recusa (400/404) imóvel de outra família |
 
 ## 4. Problema de integridade
 
@@ -47,6 +52,13 @@
 > transições proibidas.
 
 ## 5. Melhoria opcional
+
+| Item | Benefício |
+| --- | --- |
+| **NOVO** · Enumeração de `papel` no OpenAPI | `ADMIN`/`MEMBRO` documentados como enum em `DadosFamiliaUsuario` |
+| **NOVO** · Respostas de erro de `/familias/minhas` no OpenAPI | Documentar 401 |
+
+### Demais melhorias
 
 | Item | Benefício |
 | --- | --- |

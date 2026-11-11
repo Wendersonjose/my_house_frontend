@@ -21,13 +21,14 @@ export type Opcao<T> = { id: T; rotulo: string };
 
 export type DocumentoEnvioFormProps = {
   imoveis: Opcao<number>[] | null;
+  motivoImoveis?: string | null;
   lancamentos: Opcao<string>[];
   inicial?: { vinculo?: "imovel" | "lancamento"; imovelId?: string; lancamentoId?: string };
   enviar?: (fd: FormData) => Promise<ActionResult>;
 };
 
 /** Envio multipart pela Server Action. O arquivo é validado aqui e no servidor. */
-export function DocumentoEnvioForm({ imoveis, lancamentos, inicial = {}, enviar = enviarDocumentoAction }: DocumentoEnvioFormProps) {
+export function DocumentoEnvioForm({ imoveis, motivoImoveis, lancamentos, inicial = {}, enviar = enviarDocumentoAction }: DocumentoEnvioFormProps) {
   const [vinculo, setVinculo] = useState<"imovel" | "lancamento">(inicial.vinculo ?? (imoveis && imoveis.length > 0 ? "imovel" : "lancamento"));
   const [erros, setErros] = useState<Record<string, string>>({});
   const [result, setResult] = useState<ActionResult | null>(null);
@@ -97,7 +98,7 @@ export function DocumentoEnvioForm({ imoveis, lancamentos, inicial = {}, enviar 
           ))}
         </div>
         {vinculo === "imovel" ? (
-          <FormField id="doc-imovel" label="Imóvel" error={erros.imovelId} required hint={imoveis === null ? "Não foi possível consultar os imóveis." : undefined}>
+          <FormField id="doc-imovel" label="Imóvel" error={erros.imovelId} required hint={imoveis === null ? (motivoImoveis ?? "Não foi possível consultar os imóveis.") : undefined}>
             <select name="imovelId" defaultValue={inicial.imovelId ?? ""} disabled={!imoveis} {...fieldA11y("doc-imovel", { error: erros.imovelId })} className={selectClass}>
               <option value="">Escolha o imóvel</option>
               {(imoveis ?? []).map((i) => (

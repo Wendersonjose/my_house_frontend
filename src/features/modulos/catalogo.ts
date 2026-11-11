@@ -10,7 +10,7 @@ import {
 
 /**
  * Catálogo dos módulos e da situação de cada recurso, conferido no OpenAPI
- * publicado no Railway (/v3/api-docs, 23 operações, 11/11/2026) e no código
+ * publicado no Railway (/v3/api-docs, 24 operações, 11/11/2026) e no código
  * da `main` do backend (85cd0d1), apenas para leitura.
  *
  * - "disponivel": interface entregue e integrada ao contrato real.
@@ -202,15 +202,11 @@ export const MODULOS: Modulo[] = [
     recursos: [
       { nome: "Tema claro, escuro ou do sistema", status: "disponivel" },
       { nome: "Sessão e saída da conta", status: "disponivel" },
+      { nome: "Família atual, papel e troca de família", status: "disponivel", endpoint: "GET /familias/minhas" },
       {
-        nome: "Famílias do usuário e seleção de família",
+        nome: "Membros da família e convites",
         status: "bloqueado",
-        motivo: "GET /familias/minhas não está publicado; a regra de seleção já está pronta no frontend (lib/family/selecao.ts).",
-      },
-      {
-        nome: "Membros, papéis e convites",
-        status: "bloqueado",
-        motivo: "Não há endpoint de membros nem de convites na API.",
+        motivo: "Não há endpoint de membros nem de convites na API; o papel exibido é só o do próprio usuário.",
       },
     ],
   },

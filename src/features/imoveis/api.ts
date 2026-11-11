@@ -41,6 +41,10 @@ export const cadastrarImovel = (token: string, familiaId: string, body: unknown)
 export const atualizarImovel = (token: string, id: number, body: unknown): Promise<ApiResult<Imovel>> =>
   chamar(token, "PATCH", apiPath`/imoveis/${id}`, parseImovel, body);
 
+/** Mensagem quando a regra "só ADMIN altera imóvel" impede a ação. */
+export const MOTIVO_SEM_PAPEL_IMOVEIS =
+  "Somente administradores alteram imóveis. Como a API não informa a família de cada imóvel, é preciso ser administrador em todas as suas famílias.";
+
 /** Identificador de imóvel na URL: Long positivo. */
 export function lerImovelId(raw: string): number | null {
   if (!/^[1-9]\d{0,15}$/.test(raw)) return null;

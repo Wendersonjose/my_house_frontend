@@ -4,6 +4,7 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { resolveFamilyAccess } from "@/features/familia/access";
+import { falhaDeAcesso } from "@/features/familia/falha";
 import type { Acesso } from "@/features/financas/api";
 import { actionErrorFromApi, invalidInput, unavailable, type ActionFailure, type ActionResult } from "@/lib/actions/result";
 
@@ -21,11 +22,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 async function acesso(returnTo: string): Promise<Acesso | ActionFailure> {
   const a = await resolveFamilyAccess(returnTo);
   if (a.ok) return { accessToken: a.accessToken, familiaId: a.familiaId };
-  return unavailable(
-    a.failure.reason === "familia"
-      ? "A família ainda não foi identificada. Nenhum dado foi enviado."
-      : "A integração não está configurada neste ambiente. Nenhum dado foi enviado.",
-  );
+  return falhaDeAcesso(a.failure);
 }
 const falhou = (v: Acesso | ActionFailure): v is ActionFailure => "ok" in v;
 

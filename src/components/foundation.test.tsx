@@ -15,6 +15,7 @@ import { RecursosModulo } from "@/features/modulos/components/recursos-modulo";
 
 const pathname = vi.hoisted(() => ({ value: "/painel" }));
 vi.mock("next/navigation", () => ({ usePathname: () => pathname.value }));
+vi.mock("@/features/familia/actions", () => ({ selecionarFamiliaAction: vi.fn() }));
 
 describe("navegação", () => {
   it("lista os módulos, marca a página atual e informa a situação", () => {
@@ -71,15 +72,29 @@ describe("RecursosModulo", () => {
 });
 
 describe("FamilyUnavailableState", () => {
-  it("não mostra dica de configuração fora do desenvolvimento", () => {
-    render(<FamilyUnavailableState motivo="descoberta-pendente" showDevHint={false} />);
-    expect(screen.getByRole("status")).toHaveTextContent("Família ainda não identificada");
-    expect(screen.queryByText(/APP_DEV_FAMILY_ID/)).toBeNull();
+  it("sem vínculo ativo mostra estado vazio, sem inventar família", () => {
+    render(<FamilyUnavailableState contexto={{ status: "nenhuma" }} returnTo="/painel" />);
+    expect(screen.getByRole("status")).toHaveTextContent("Nenhuma família vinculada");
+    expect(screen.queryByRole("button")).toBeNull();
   });
 
-  it("mostra a dica apenas em desenvolvimento", () => {
-    render(<FamilyUnavailableState motivo="descoberta-pendente" showDevHint />);
-    expect(screen.getByText(/APP_DEV_FAMILY_ID/)).toBeInTheDocument();
+  it("com várias famílias pede a escolha entre as devolvidas pela API", () => {
+    const familias = [
+      { familiaId: "aaaaaaaa-0000-4000-8000-00000000000a", nome: "Família Alfa (fictícia)", papel: "ADMIN", ativa: true },
+      { familiaId: "bbbbbbbb-0000-4000-8000-00000000000b", nome: "Família Beta (fictícia)", papel: "MEMBRO", ativa: true },
+    ];
+    render(<FamilyUnavailableState contexto={{ status: "escolher", familias }} returnTo="/painel" />);
+    expect(screen.getByText("Escolha a família")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /Usar a família/ })).toHaveLength(2);
+    expect(screen.getByText("Membro")).toBeInTheDocument();
+  });
+
+  it("falha ao consultar as famílias vira estado de erro, sem dados", () => {
+    render(
+      <FamilyUnavailableState contexto={{ status: "erro", error: { kind: "server", status: 500, message: null, fieldErrors: [] } }} returnTo="/painel" />,
+    );
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Tentar novamente" })).toHaveAttribute("href", "/painel");
   });
 });
 

@@ -29,6 +29,7 @@ async function Conteudo({ searchParams }: { searchParams: Promise<Params> }) {
       <div data-slot="card" className="rounded-xl border bg-card p-4 sm:p-6">
         <DocumentoEnvioForm
           imoveis={apoio.imoveis}
+          motivoImoveis={apoio.motivoImoveis}
           lancamentos={apoio.lancamentos}
           inicial={lancamento ? { vinculo: "lancamento", lancamentoId: lancamento } : imovel ? { vinculo: "imovel", imovelId: imovel } : {}}
         />

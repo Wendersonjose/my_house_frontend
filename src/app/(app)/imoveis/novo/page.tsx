@@ -14,6 +14,14 @@ async function Conteudo() {
   // O cadastro usa a família do contexto do servidor; sem família, o formulário não é exibido.
   const scope = await requireFamilyScope("/imoveis/novo");
   if (!scope.ok) return scope.view;
+  if (scope.familia.papel !== "ADMIN") {
+    return (
+      <Notice tone="info">
+        Somente administradores da família {scope.familia.nome ? `"${scope.familia.nome}"` : "atual"} podem cadastrar imóveis. Peça a um
+        administrador para fazer o cadastro.
+      </Notice>
+    );
+  }
   return (
     <div className="grid gap-4">
       <Notice tone="info">

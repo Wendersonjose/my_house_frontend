@@ -121,6 +121,18 @@ describe("contrato de imóveis", () => {
 
 describe("Server Actions de imóveis", () => {
   const valores = () => imovelValoresIniciais(casa());
+  const familias = (...papeis: string[]) =>
+    ok(JSON.stringify(papeis.map((papel, n) => ({ id: `aaaaaaaa-0000-4000-8000-00000000000${n}`, nome: "Família fictícia", papel }))));
+  const familiaAdmin = (papel = "ADMIN") => ({
+    ok: true,
+    user: { id: "aaaaaaaa-0000-4000-8000-000000000001", email: null },
+    accessToken: "token-ficticio",
+    familiaId: FAMILIA_FICTICIA,
+    familia: { familiaId: FAMILIA_FICTICIA, nome: "Família fictícia", papel },
+    familias: [],
+  });
+
+  beforeEach(() => mocks.family.mockResolvedValue(familiaAdmin()));
 
   it("cadastro usa a família do servidor e abre o detalhe", async () => {
     respond(ok(IMOVEL_CASA_JSON, 201));
@@ -130,33 +142,42 @@ describe("Server Actions de imóveis", () => {
     expect(calls[0]).toMatchObject({ method: "POST", url: `http://localhost:8080/familias/${FAMILIA_FICTICIA}/imoveis` });
   });
 
-  it("cadastro sem família não chama a API; 403 e 409 viram mensagens claras", async () => {
+  it("cadastro sem família ou por MEMBRO não chama a API; 403 e 409 da API viram mensagens claras", async () => {
     respond(new Response(null, { status: 403 }), new Response(null, { status: 409 }));
-    mocks.family.mockResolvedValueOnce({ ok: false, failure: { reason: "familia", motivo: "descoberta-pendente" } });
+    mocks.family.mockResolvedValueOnce({ ok: false, failure: { reason: "familia", contexto: { status: "nenhuma" } } });
     expect(await cadastrarImovelAction(valores())).toMatchObject({ ok: false, kind: "unavailable" });
+    mocks.family.mockResolvedValueOnce(familiaAdmin("MEMBRO"));
+    expect(await cadastrarImovelAction(valores())).toMatchObject({ ok: false, kind: "forbidden" });
     expect(calls).toHaveLength(0);
     expect(await cadastrarImovelAction(valores())).toMatchObject({ kind: "forbidden", message: expect.stringContaining("administradores") });
     expect(await cadastrarImovelAction(valores())).toMatchObject({ kind: "conflict", message: expect.stringContaining("CNM") });
     expect(mocks.redirect).not.toHaveBeenCalled();
   });
 
-  it("edição relê o imóvel e envia PATCH só com o campo alterado", async () => {
-    respond(ok(IMOVEL_CASA_JSON), ok(IMOVEL_CASA_JSON));
+  it("edição confere o papel, relê o imóvel e envia PATCH só com o campo alterado", async () => {
+    respond(familias("ADMIN"), ok(IMOVEL_CASA_JSON), ok(IMOVEL_CASA_JSON));
     await expect(atualizarImovelAction("7", { ...valores(), numero: "120" })).rejects.toMatchObject({ url: "/imoveis/7?aviso=imovel-editado" });
-    expect(calls.map((c) => c.method)).toEqual(["GET", "PATCH"]);
-    expect(JSON.parse(calls[1].body!)).toEqual({ numero: "120" });
+    expect(calls.map((c) => `${c.method} ${new URL(c.url).pathname}`)).toEqual(["GET /familias/minhas", "GET /imoveis/7", "PATCH /imoveis/7"]);
+    expect(JSON.parse(calls[2].body!)).toEqual({ numero: "120" });
+  });
+
+  it("edição bloqueada para MEMBRO ou para quem não é ADMIN em todas as famílias", async () => {
+    respond(familias("MEMBRO"), familias("ADMIN", "MEMBRO"));
+    expect(await atualizarImovelAction("7", { ...valores(), numero: "120" })).toMatchObject({ ok: false, kind: "forbidden" });
+    expect(await atualizarImovelAction("7", { ...valores(), numero: "120" })).toMatchObject({ ok: false, kind: "forbidden" });
+    expect(calls.every((c) => c.url.endsWith("/familias/minhas"))).toBe(true);
   });
 
   it("edição sem mudanças, com campo apagado ou id inválido não envia PATCH", async () => {
-    respond(ok(IMOVEL_CASA_JSON), ok(IMOVEL_CASA_JSON));
+    respond(familias("ADMIN"), ok(IMOVEL_CASA_JSON), familias("ADMIN"), ok(IMOVEL_CASA_JSON));
     expect(await atualizarImovelAction("7", valores())).toMatchObject({ ok: false, message: "Nenhuma alteração para salvar." });
     expect(await atualizarImovelAction("7", { ...valores(), cidade: "" })).toMatchObject({ ok: false, fieldErrors: { cidade: expect.any(String) } });
     expect(await atualizarImovelAction("7/../../familias", valores())).toMatchObject({ ok: false, kind: "unavailable" });
-    expect(calls.map((c) => c.method)).toEqual(["GET", "GET"]);
+    expect(calls.some((c) => c.method === "PATCH")).toBe(false);
   });
 
   it("404 da API (imóvel de outra família) não vira sucesso", async () => {
-    respond(new Response(null, { status: 404 }));
+    respond(familias("ADMIN"), new Response(null, { status: 404 }));
     expect(await atualizarImovelAction("99", valores())).toMatchObject({ ok: false, kind: "not_found" });
     expect(mocks.redirect).not.toHaveBeenCalled();
   });

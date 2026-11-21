@@ -5,8 +5,8 @@ import { NAV_ITEMS } from "@/components/layout/nav-items";
 import { MODULOS, getModulo, statusDoModulo, type Modulo } from "./catalogo";
 
 describe("catálogo de módulos", () => {
-  it("tem os seis módulos planejados, com rotas únicas", () => {
-    expect(MODULOS.map((m) => m.id)).toEqual(["painel", "imoveis", "financas", "pagamentos", "documentos", "configuracoes"]);
+  it("tem os sete módulos planejados, com rotas únicas", () => {
+    expect(MODULOS.map((m) => m.id)).toEqual(["painel", "imoveis", "manutencoes", "financas", "pagamentos", "documentos", "configuracoes"]);
     expect(new Set(MODULOS.map((m) => m.href)).size).toBe(MODULOS.length);
   });
 
@@ -40,6 +40,8 @@ describe("catálogo de módulos", () => {
       "imoveis: Listar e detalhar imóveis autorizados",
       "imoveis: Cadastrar imóvel na família (ADMIN)",
       "imoveis: Atualização parcial (só campos alterados)",
+      "manutencoes: Cadastrar, listar, detalhar e editar manutenções",
+      "manutencoes: Mudar situação (cotação, espera, execução, conclusão, cancelamento)",
       "financas: Categorias: listar, criar, renomear e desativar",
       "financas: Contas: listar e criar",
       "financas: Lançamentos: listar por competência/imóvel, criar, detalhar e editar",

@@ -5,6 +5,7 @@ import {
   Settings,
   Wallet,
   WalletCards,
+  Wrench,
   type LucideIcon,
 } from "lucide-react";
 
@@ -36,7 +37,7 @@ export type Recurso = {
   motivo?: string;
 };
 
-export type ModuloId = "painel" | "imoveis" | "financas" | "pagamentos" | "documentos" | "configuracoes";
+export type ModuloId = "painel" | "imoveis" | "manutencoes" | "financas" | "pagamentos" | "documentos" | "configuracoes";
 
 export type Modulo = {
   id: ModuloId;
@@ -95,6 +96,31 @@ export const MODULOS: Modulo[] = [
         nome: "Imóveis por família",
         status: "bloqueado",
         motivo: "GET /imoveis mistura as famílias do usuário e o DTO não informa a família.",
+      },
+    ],
+  },
+  {
+    id: "manutencoes",
+    href: "/manutencoes",
+    titulo: "Manutenções",
+    descricao: "Manutenções, reformas e melhorias dos imóveis da família.",
+    icon: Wrench,
+    escopoFamilia: true,
+    recursos: [
+      {
+        nome: "Cadastrar, listar, detalhar e editar manutenções",
+        status: "disponivel",
+        endpoint: `GET·POST ${F}/manutencoes · GET·PUT …/{manutencaoId}`,
+      },
+      {
+        nome: "Mudar situação (cotação, espera, execução, conclusão, cancelamento)",
+        status: "disponivel",
+        endpoint: `PATCH ${F}/manutencoes/{manutencaoId}/{cotacao|aguardar|iniciar|concluir|cancelar}`,
+      },
+      {
+        nome: "Fornecedores, cotações, materiais, despesas vinculadas, fotos e garantias",
+        status: "bloqueado",
+        motivo: "Não há contratos no backend para essas funções.",
       },
     ],
   },

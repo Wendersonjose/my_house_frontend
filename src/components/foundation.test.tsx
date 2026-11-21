@@ -25,6 +25,7 @@ describe("navegação", () => {
     expect(links.map((l) => l.getAttribute("href"))).toEqual([
       "/painel",
       "/imoveis",
+      "/manutencoes",
       "/financas",
       "/pagamentos",
       "/documentos",

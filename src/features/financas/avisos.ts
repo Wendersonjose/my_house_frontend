@@ -13,6 +13,7 @@ export const AVISOS = {
   "documento-editado": "Informações do documento salvas.",
   "manutencao-criada": "Manutenção cadastrada como planejada.",
   "manutencao-editada": "Alterações da manutenção salvas.",
+  "situacao-alterada": "Situação da manutenção atualizada.",
   "documento-excluido": "Documento excluído. Ele deixa de aparecer na lista; a API mantém o registro (exclusão lógica).",
 } as const;
 

@@ -197,6 +197,13 @@ describe("Server Actions", () => {
     expect(mocks.refresh).toHaveBeenCalledTimes(1);
   });
 
+  it("no detalhe, o sucesso volta ao detalhe com aviso novo", async () => {
+    respond(ok(item(1, { status: "EM_COTACAO" })));
+    await expect(alterarStatusManutencaoAction(ID(1), "cotacao", "detalhe")).rejects.toMatchObject({ url: `/manutencoes/${ID(1)}?aviso=situacao-alterada` });
+    respond(ok(item(1, { status: "EM_COTACAO" })));
+    await expect(alterarStatusManutencaoAction(ID(1), "cotacao", "https://externo.example")).resolves.toMatchObject({ ok: true });
+  });
+
   it("409 na transição recarrega os dados e não repete", async () => {
     respond(new Response(null, { status: 409 }));
     expect(await alterarStatusManutencaoAction(ID(1), "concluir")).toMatchObject({ ok: false, kind: "conflict" });
@@ -227,7 +234,7 @@ describe("componentes", () => {
     const dialogo = screen.getByRole("alertdialog");
     expect(dialogo).toHaveTextContent(/não pode mais ser editada/);
     await user.click(within(dialogo).getByRole("button", { name: "Concluir manutenção" }));
-    expect(alterar).toHaveBeenCalledWith(ID(1), "concluir");
+    expect(alterar).toHaveBeenCalledWith(ID(1), "concluir", "detalhe");
   });
 
   it("estados finais não oferecem ações", () => {

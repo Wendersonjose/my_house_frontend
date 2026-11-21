@@ -52,7 +52,7 @@ export function AcoesStatus({
   titulo: string;
   status: StatusManutencao;
   compacto?: boolean;
-  alterar?: (id: string, acao: AcaoManutencao) => Promise<ActionResult>;
+  alterar?: (id: string, acao: AcaoManutencao, destino?: "detalhe") => Promise<ActionResult>;
 }) {
   const [result, setResult] = useState<ActionResult | null>(null);
   const [confirmando, setConfirmando] = useState<"concluir" | "cancelar" | null>(null);
@@ -64,7 +64,8 @@ export function AcoesStatus({
 
   const executar = (acao: AcaoManutencao) =>
     startTransition(async () => {
-      const r = await lock(() => alterar(id, acao));
+      // Fora do modo compacto (detalhe), o sucesso recarrega o detalhe com aviso novo.
+      const r = await lock(() => (compacto ? alterar(id, acao) : alterar(id, acao, "detalhe")));
       if (r) setResult(r);
       setConfirmando(null);
     });

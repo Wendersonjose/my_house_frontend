@@ -83,8 +83,12 @@ export async function salvarManutencaoAction(id: string | null, input: unknown):
   redirect(`/manutencoes/${id}?aviso=manutencao-editada`);
 }
 
-/** PATCH de status. Após sucesso ou 409, os dados da tela são recarregados do servidor. */
-export async function alterarStatusManutencaoAction(id: string, acao: unknown): Promise<ActionResult> {
+/**
+ * PATCH de status. Após sucesso ou 409, os dados da tela são recarregados do
+ * servidor. No detalhe (`destino = "detalhe"`), o sucesso volta ao detalhe com
+ * um aviso novo (lista fixa de destinos, nunca URL vinda do navegador).
+ */
+export async function alterarStatusManutencaoAction(id: string, acao: unknown, destino?: unknown): Promise<ActionResult> {
   if (!UUID_RE.test(id)) return unavailable("Manutenção inválida.");
   if (typeof acao !== "string" || !(ACOES_MANUTENCAO as readonly string[]).includes(acao)) return unavailable("Ação inválida.");
   const a = await acesso(`/manutencoes/${id}`);
@@ -103,6 +107,7 @@ export async function alterarStatusManutencaoAction(id: string, acao: unknown): 
     }
     return actionErrorFromApi(r.error, { not_found: "Manutenção não encontrada nesta família." });
   }
+  if (destino === "detalhe") redirect(`/manutencoes/${id}?aviso=situacao-alterada`);
   refresh();
   return { ok: true, message: `Situação alterada para "${ROTULO_STATUS_MANUTENCAO[r.data.status]}".`, data: undefined };
 }

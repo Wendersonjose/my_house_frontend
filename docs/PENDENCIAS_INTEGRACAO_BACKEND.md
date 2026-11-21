@@ -20,6 +20,9 @@
 | **NOVO** · Upload assinado | Envio de arquivos entre 4 MB e 10 MB pelo site | Endpoint que devolva URL assinada de upload do Storage (validação de família, tipo e tamanho no backend) e confirme os metadados depois | Enviar o arquivo direto à URL assinada; manter a Server Action só para os metadados |
 | Saldo, transferências, orçamentos, despesas por categoria/responsável | Indicadores do painel além do resumo por competência | Endpoints de leitura sobre as views V5 já existentes | Novos blocos no painel; nada é estimado até lá |
 
+| **NOVO** · Manutenções não publicadas | Todo o módulo de manutenções no ambiente em uso | Fazer o merge de `feat/modulo-manutencoes` (`3c78204`) e implantar no Railway | Nenhum: as telas passam a funcionar sozinhas; hoje a lista mostra "ainda não disponíveis na API" |
+| **NOVO** · Imóveis da família para manutenções | Cadastro de manutenção por quem tem mais de uma família (sem opções de imóvel) | Mesma rota de BACK-003 (`GET /familias/{id}/imoveis`) | Trocar `carregarImoveisManutencao` pela rota com família |
+
 ## 2. Contrato incompatível
 
 | Item | Efeito | Menor alteração | Ajuste no frontend depois |
@@ -29,6 +32,10 @@
 | BACK-017 · Decimal como número JSON | Exige leitura especial no frontend (já feita) | Serializar `BigDecimal` como string | Simplificar o parser |
 | **NOVO** · OpenAPI incompleto | Swagger sem esquema de segurança, sem respostas de erro e com 200 onde o código devolve 201/204 | Anotar `@SecurityRequirement`, `@ApiResponse` e os códigos reais | Nenhum |
 | BACK-009 · Formato de erros heterogêneo | Mensagens genéricas quando a API responde sem corpo | Problem Details com `code` estável | Mapear `code` → mensagem |
+
+| **NOVO** · Versão não exposta no DTO de manutenção | O `@Version` só detecta conflito entre transações simultâneas; um formulário aberto há horas sobrescreve alterações feitas depois (o PUT é completo) | Expor `versao` em `DadosDetalhamentoManutencao` e exigi-la no PUT/PATCH (ou `If-Match`/ETag), respondendo 409 se divergir | Enviar a versão lida; o fluxo de conflito já existe |
+| **NOVO** · Mensagens de 409/400 de manutenção sem corpo | `ResponseStatusException` com `include-message=never` chega sem texto; o site usa mensagens próprias | Devolver `{ mensagem }` também nesses casos (como no conflito de versão) | Exibir o texto da API |
+| **NOVO** · `dataInicio`/`dataConclusao` com `LocalDate.now()` do servidor | Perto da meia-noite, a data pode ficar um dia à frente do horário de Brasília (como BACK-008) | Usar `ZoneId.of("America/Sao_Paulo")` | Nenhum |
 
 ## 3. Problema de autorização
 
@@ -57,6 +64,9 @@
 | --- | --- |
 | **NOVO** · Enumeração de `papel` no OpenAPI | `ADMIN`/`MEMBRO` documentados como enum em `DadosFamiliaUsuario` |
 | **NOVO** · Respostas de erro de `/familias/minhas` no OpenAPI | Documentar 401 |
+
+| **NOVO** · Limite de tamanho em `descricao` e `observacao` de manutenção | Hoje são `TEXT` sem limite no DTO; o site limita a 5.000 caracteres |
+| **NOVO** · Filtros e paginação em `GET …/manutencoes` | Hoje o site filtra e ordena a lista inteira no navegador |
 
 ### Demais melhorias
 

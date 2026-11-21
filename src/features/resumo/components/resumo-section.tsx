@@ -8,6 +8,7 @@ import { buildCompetenciaOptions, selectCompetencia } from "../select";
 import { CompetenciaNav } from "./competencia-nav";
 import { EvolucaoMensal } from "./evolucao-mensal";
 import { ProximosVencimentos } from "./proximos-vencimentos";
+import { ResumoManutencoesPainel } from "@/features/manutencoes/components/resumo-painel";
 import { ResumoHistorico, ResumoMesVazio, ResumoMetricas } from "./resumo-view";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -58,6 +59,7 @@ export async function ResumoSection({ searchParams }: { searchParams: SearchPara
         <EvolucaoMensal resumos={resumos} />
         <ProximosVencimentos acesso={scope} hoje={currentCivilDate(new Date())} />
       </div>
+      <ResumoManutencoesPainel acesso={scope} hoje={currentCivilDate(new Date())} />
       <ResumoHistorico resumos={resumos} selecionada={selecionada} />
     </div>
   );

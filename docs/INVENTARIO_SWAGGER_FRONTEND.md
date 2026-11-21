@@ -87,6 +87,28 @@
 | `DELETE …/documentos/{documentoId}` | — | — | 204 (exclusão lógica) | 404 | confirmação "Excluir" | Integrada, sem homologação real |
 | `GET …/documentos/{documentoId}/download` | — | — | bytes, `Content-Disposition: attachment`, `no-store` | 404 | `/documentos/{id}/arquivo` (route handler em streaming) | Integrada, sem homologação real · homologar arquivos > 4,5 MB na Vercel |
 
+## Manutenções (contrato do código, ainda NÃO publicado)
+
+> Fonte: `ManutencaoController`, DTOs e `Manutencao` da branch `feat/modulo-manutencoes` do backend (`3c78204`),
+> lidos somente para leitura em 21/11/2026. O Swagger publicado **não** tinha essas rotas nessa data (a branch não
+> está na `main`). No ambiente atual a lista responde 404 e a tela informa que o módulo ainda não foi publicado.
+
+| Método e caminho | Entrada | Saída | Regras HTTP (código) | Tela | Situação |
+| --- | --- | --- | --- | --- | --- |
+| `GET …/manutencoes` | — | `DadosDetalhamentoManutencao[]` por `criadoEm` desc; sem filtros nem paginação | 403 sem vínculo | `/manutencoes` (tabela, Kanban, indicadores), painel | Integrada no código, testada com API simulada |
+| `POST …/manutencoes` | `imovelId` (>0), `titulo` 1–150, `descricao?`, `ambiente?` ≤100, `tipo`, `prioridade?` (padrão MEDIA), `valorEstimado?` ≥0 @Digits(12,2), `dataPrevista?`, `observacao?` | manutenção (201, status PLANEJADA) | 400 DTO inválido ou imóvel não vinculado à família | `/manutencoes/nova` | Integrada no código, testada com API simulada |
+| `GET …/manutencoes/{id}` | — | manutenção | 404 fora da família | `/manutencoes/{id}` | Integrada no código, testada com API simulada |
+| `PUT …/manutencoes/{id}` | todos os campos editáveis (`prioridade` obrigatória; sem `imovelId`) | manutenção | 409 se CONCLUIDA/CANCELADA ou conflito de versão; 404 | `/manutencoes/{id}/editar` | Integrada no código, testada com API simulada |
+| `PATCH …/{id}/cotacao` | sem corpo | manutenção | 409 transição não permitida | ações de situação | Integrada no código, testada com API simulada |
+| `PATCH …/{id}/aguardar` | sem corpo | manutenção | 409 | ações de situação | Integrada no código, testada com API simulada |
+| `PATCH …/{id}/iniciar` | sem corpo | manutenção (`dataInicio` = hoje, se vazia) | 409 | ações de situação | Integrada no código, testada com API simulada |
+| `PATCH …/{id}/concluir` | sem corpo | manutenção (`dataConclusao` = hoje) | 409 | ações de situação (com confirmação) | Integrada no código, testada com API simulada |
+| `PATCH …/{id}/cancelar` | sem corpo | manutenção | 409 | ações de situação (com confirmação) | Integrada no código, testada com API simulada |
+
+Transições (`Manutencao.validarTransicao`): PLANEJADA → EM_COTACAO, AGUARDANDO, EM_EXECUCAO, CANCELADA ·
+EM_COTACAO → AGUARDANDO, EM_EXECUCAO, CANCELADA · AGUARDANDO → EM_COTACAO, EM_EXECUCAO, CANCELADA · EM_EXECUCAO →
+AGUARDANDO, CONCLUIDA, CANCELADA · CONCLUIDA e CANCELADA são finais.
+
 ## Operações que o frontend precisa e o OpenAPI não tem
 
 | Necessidade | Situação no frontend |

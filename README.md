@@ -158,6 +158,26 @@ Uma Vercel Function aceita no máximo 4,5 MB no corpo da requisição, então o 
 navegador e na Server Action) e configura `serverActions.bodySizeLimit = "4.5mb"`. O envelope multipart medido no
 pior caso tem ~1,3 KB. Arquivos entre 4 MB e 10 MB (limite da API) dependem de um upload assinado no backend.
 
+### Manutenções
+
+| Rota | O que faz | Endpoints (branch `feat/modulo-manutencoes`, ainda não publicada) |
+| --- | --- | --- |
+| `/manutencoes` | Indicadores (total, por situação, urgentes e atrasadas em aberto, estimado em aberto), filtros e ordenação locais, tabela no desktop, cartões no celular e Kanban por situação | `GET …/manutencoes` |
+| `/manutencoes/nova` | Cadastro (status inicial Planejada, prioridade padrão Média); imóveis só da família atual | `POST …/manutencoes` |
+| `/manutencoes/{id}` | Identificação, planejamento, marcos de início e conclusão registrados pela API, ações permitidas para a situação | `GET …/{id}`, `PATCH …/{id}/{cotacao,aguardar,iniciar,concluir,cancelar}` |
+| `/manutencoes/{id}/editar` | Edição com PUT completo; bloqueada para concluídas e canceladas | `PUT …/{id}` |
+| `/painel` | Em execução, urgentes, atrasadas e próximas manutenções | `GET …/manutencoes` |
+
+- Só as transições permitidas pelo backend aparecem; concluir e cancelar pedem confirmação; a tela só muda depois
+  da resposta da API. Não há arrastar e soltar no Kanban.
+- **409:** nada é repetido automaticamente. Na edição, o registro é relido, a versão do servidor aparece ao lado e o
+  texto digitado é mantido para uma nova tentativa consciente. A API não expõe a versão, então um formulário antigo
+  ainda pode sobrescrever alterações posteriores (pendência no backend).
+- "Atrasada": data prevista anterior a hoje (Brasília) e não concluída nem cancelada. "Estimado em aberto" soma
+  estimativas das manutenções abertas; não é valor pago.
+- Fornecedores, cotações, materiais, despesas vinculadas, fotos, recorrência e garantias **não** foram
+  implementados: não há contratos no backend.
+
 ### Gestão financeira
 
 | Rota | O que faz | Endpoints |
@@ -353,6 +373,7 @@ Usuários do modo simulado (senha `senha-ficticia-123`, válidos apenas nos serv
 | --- | --- |
 | `casal@minhacasa.test` | 200 com competências 2026-11, 2026-10 e 2026-08 (2026-09 fica vazia); finanças com 3 categorias ativas e 1 inativa, 2 contas, 4 lançamentos (1 vencido, 1 cancelado), 1 imóvel autorizado e 1 documento; é ADMIN para cadastrar imóveis |
 | `sem-vinculo@minhacasa.test` | nenhuma família (`[]` em `/familias/minhas`); estado vazio |
+| (manutenções) | a família Exemplo tem 5 manutenções fictícias em situações diferentes; a Beta, nenhuma |
 | `membro@minhacasa.test` | uma família como MEMBRO: sem cadastro nem edição de imóveis |
 | `duas@minhacasa.test` | duas famílias (MEMBRO em uma, ADMIN na outra): escolha explícita, troca em Configurações |
 | `falha@minhacasa.test` | 500, backend com erro |

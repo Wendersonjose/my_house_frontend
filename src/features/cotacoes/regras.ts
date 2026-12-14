@@ -146,19 +146,33 @@ export function lerIdsComparacao(raw: string | string[] | undefined): string[] {
   return ids.slice(0, MAX_COMPARACAO);
 }
 
+const normalizar = (t: string) => t.trim().replace(/\s+/g, " ").toLocaleLowerCase("pt-BR");
+
 /**
- * Chave de comparação: descrição e unidade idênticas, ignorando apenas
- * maiúsculas/minúsculas e espaços repetidos. Nomes parecidos NÃO são
+ * Chave da linha de comparação: descrição e unidade idênticas, ignorando
+ * apenas maiúsculas/minúsculas e espaços repetidos. Nomes parecidos NÃO são
  * considerados equivalentes (sem heurística nem IA).
  */
-export const chaveComparacao = (i: Pick<CotacaoItem, "descricao" | "unidade">) =>
-  `${i.descricao.trim().replace(/\s+/g, " ").toLocaleLowerCase("pt-BR")}\u0000${i.unidade.trim().replace(/\s+/g, " ").toLocaleLowerCase("pt-BR")}`;
+export const chaveComparacao = (i: Pick<CotacaoItem, "descricao" | "unidade">) => `${normalizar(i.descricao)}\u0000${normalizar(i.unidade)}`;
+
+/**
+ * Marca normalizada do mesmo jeito. Item sem marca fica com "" e só é
+ * comparado com outro item também sem marca: "sem marca" não equivale a
+ * nenhuma marca informada.
+ */
+export const marcaComparacao = (i: Pick<CotacaoItem, "marca">) => normalizar(i.marca ?? "");
 
 export type CelulaComparacao = {
   itens: CotacaoItem[];
-  /** Diferença do valor unitário para o menor entre as propostas comparáveis (0 = menor). */
+  /**
+   * Diferença do valor unitário para o menor entre as propostas com a MESMA
+   * marca nesta linha (0 = menor). `null` quando não há com quem comparar.
+   */
   diferencaUnitario: Cents | null;
 };
+
+/** Por que a linha não tem diferença de valor (para explicar na tela). */
+export type MotivoSemComparacao = "uma-proposta" | "itens-repetidos" | "marcas-diferentes";
 
 export type LinhaComparacao = {
   chave: string;
@@ -166,8 +180,10 @@ export type LinhaComparacao = {
   unidade: string;
   /** Uma célula por cotação, na ordem recebida. */
   celulas: CelulaComparacao[];
-  /** Pelo menos 2 propostas com exatamente 1 item desta descrição e unidade. */
+  /** Pelo menos 2 propostas com exatamente 1 item desta descrição e unidade, e da mesma marca. */
   comparavel: boolean;
+  /** Preenchido quando `comparavel` é falso. */
+  motivo: MotivoSemComparacao | null;
 };
 
 export function montarComparacao(cotacoes: Pick<Cotacao, "itens">[]): LinhaComparacao[] {
@@ -183,6 +199,7 @@ export function montarComparacao(cotacoes: Pick<Cotacao, "itens">[]): LinhaCompa
           unidade: i.unidade.trim(),
           celulas: cotacoes.map(() => ({ itens: [], diferencaUnitario: null })),
           comparavel: false,
+          motivo: null,
         };
         linhas.set(chave, linha);
       }
@@ -190,11 +207,28 @@ export function montarComparacao(cotacoes: Pick<Cotacao, "itens">[]): LinhaCompa
     }
   });
   for (const linha of linhas.values()) {
-    const unicos = linha.celulas.filter((c) => c.itens.length === 1);
-    linha.comparavel = unicos.length >= 2 && linha.celulas.every((c) => c.itens.length <= 1);
-    if (!linha.comparavel) continue;
-    const menor = unicos.reduce((m, c) => (c.itens[0].valorUnitario < m ? c.itens[0].valorUnitario : m), unicos[0].itens[0].valorUnitario);
-    for (const c of unicos) c.diferencaUnitario = c.itens[0].valorUnitario - menor;
+    const comItens = linha.celulas.filter((c) => c.itens.length > 0);
+    if (comItens.length < 2) {
+      linha.motivo = "uma-proposta";
+      continue;
+    }
+    if (comItens.some((c) => c.itens.length > 1)) {
+      linha.motivo = "itens-repetidos";
+      continue;
+    }
+    // Agrupa por marca: só propostas com a mesma marca (ou ambas sem marca) são comparadas.
+    const porMarca = new Map<string, CelulaComparacao[]>();
+    for (const c of comItens) {
+      const m = marcaComparacao(c.itens[0]);
+      porMarca.set(m, [...(porMarca.get(m) ?? []), c]);
+    }
+    for (const grupo of porMarca.values()) {
+      if (grupo.length < 2) continue;
+      const menor = grupo.reduce((m, c) => (c.itens[0].valorUnitario < m ? c.itens[0].valorUnitario : m), grupo[0].itens[0].valorUnitario);
+      for (const c of grupo) c.diferencaUnitario = c.itens[0].valorUnitario - menor;
+      linha.comparavel = true;
+    }
+    if (!linha.comparavel) linha.motivo = "marcas-diferentes";
   }
   // Comparáveis primeiro; depois por descrição.
   return [...linhas.values()].sort((a, b) => Number(b.comparavel) - Number(a.comparavel) || a.descricao.localeCompare(b.descricao, "pt-BR"));

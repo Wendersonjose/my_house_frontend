@@ -5,10 +5,16 @@ import { formatBRL } from "@/lib/money";
 import { formatQuantidadeBR } from "@/lib/quantidade";
 import { cn } from "@/lib/utils";
 
-import { montarComparacao, type CelulaComparacao } from "../regras";
+import { montarComparacao, type CelulaComparacao, type MotivoSemComparacao } from "../regras";
 import type { Cotacao } from "../types";
 import { SelecaoBadge } from "./badges";
 import { nomeFornecedor } from "./cotacoes-lista";
+
+const TEXTO_MOTIVO: Record<MotivoSemComparacao, string> = {
+  "uma-proposta": "só em uma proposta",
+  "itens-repetidos": "itens repetidos, sem comparação de valor",
+  "marcas-diferentes": "marcas diferentes, sem comparação de valor",
+};
 
 function Celula({ celula, comparavel }: { celula: CelulaComparacao; comparavel: boolean }) {
   if (celula.itens.length === 0) {
@@ -40,14 +46,18 @@ function Celula({ celula, comparavel }: { celula: CelulaComparacao; comparavel: 
           <span className="text-xs text-muted-foreground">{`+${formatBRL(celula.diferencaUnitario)} por unidade em relação ao menor`}</span>
         )
       ) : null}
+      {comparavel && celula.diferencaUnitario === null && celula.itens.length === 1 ? (
+        <span className="text-xs text-muted-foreground">Marca diferente das demais: sem comparação de valor.</span>
+      ) : null}
       {celula.itens.length > 1 ? <span className="text-xs text-muted-foreground">Mais de um item com esta descrição: sem comparação automática.</span> : null}
     </div>
   );
 }
 
 /**
- * Comparação lado a lado. Itens só são comparados quando descrição e
- * unidade são idênticas (ignorando maiúsculas e espaços). A tela não indica
+ * Comparação lado a lado. Itens só são comparados quando descrição,
+ * unidade e marca são idênticas (ignorando maiúsculas e espaços; item sem
+ * marca só se compara com outro sem marca). A tela não indica
  * "melhor proposta": escopos, marcas e materiais podem ser diferentes.
  */
 export function ComparacaoCotacoes({ cotacoes }: { cotacoes: Cotacao[] }) {
@@ -59,8 +69,8 @@ export function ComparacaoCotacoes({ cotacoes }: { cotacoes: Cotacao[] }) {
         <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
         <span>
           A comparação não aponta uma melhor proposta: o menor total pode ter escopo, marca ou material diferentes. Diferenças de valor só
-          aparecem para itens com descrição e unidade idênticas ({comparaveis} {comparaveis === 1 ? "item comparável" : "itens comparáveis"}); confira
-          marca e especificação.
+          aparecem para itens com descrição, unidade e marca idênticas ({comparaveis} {comparaveis === 1 ? "item comparável" : "itens comparáveis"});
+          item sem marca só é comparado com outro sem marca. Confira a especificação.
         </span>
       </p>
 
@@ -143,7 +153,7 @@ export function ComparacaoCotacoes({ cotacoes }: { cotacoes: Cotacao[] }) {
                     {l.descricao}
                     <span className="block text-xs font-normal text-muted-foreground">
                       Unidade {l.unidade}
-                      {l.comparavel ? " · comparável" : ""}
+                      {l.comparavel ? " · comparável" : l.motivo ? ` · ${TEXTO_MOTIVO[l.motivo]}` : ""}
                     </span>
                   </th>
                   {l.celulas.map((celula, i) => (

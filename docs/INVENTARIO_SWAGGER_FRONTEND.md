@@ -87,27 +87,51 @@
 | `DELETE …/documentos/{documentoId}` | — | — | 204 (exclusão lógica) | 404 | confirmação "Excluir" | Integrada, sem homologação real |
 | `GET …/documentos/{documentoId}/download` | — | — | bytes, `Content-Disposition: attachment`, `no-store` | 404 | `/documentos/{id}/arquivo` (route handler em streaming) | Integrada, sem homologação real · homologar arquivos > 4,5 MB na Vercel |
 
-## Manutenções (contrato do código, ainda NÃO publicado)
+## Manutenções (publicadas)
 
-> Fonte: `ManutencaoController`, DTOs e `Manutencao` da branch `feat/modulo-manutencoes` do backend (`3c78204`),
-> lidos somente para leitura em 21/11/2026. O Swagger publicado **não** tinha essas rotas nessa data (a branch não
-> está na `main`). No ambiente atual a lista responde 404 e a tela informa que o módulo ainda não foi publicado.
+> Fonte: `ManutencaoController`, DTOs e `Manutencao` do backend, lidos somente para leitura (branch
+> `feat/modulo-manutencoes`, `3c78204`, em 21/11/2026). Em 14/12/2026 as 9 rotas abaixo já constavam no Swagger
+> publicado (backend `main`, PR #7). A leitura e a escrita autenticadas continuam sem homologação real.
 
 | Método e caminho | Entrada | Saída | Regras HTTP (código) | Tela | Situação |
 | --- | --- | --- | --- | --- | --- |
-| `GET …/manutencoes` | — | `DadosDetalhamentoManutencao[]` por `criadoEm` desc; sem filtros nem paginação | 403 sem vínculo | `/manutencoes` (tabela, Kanban, indicadores), painel | Integrada no código, testada com API simulada |
-| `POST …/manutencoes` | `imovelId` (>0), `titulo` 1–150, `descricao?`, `ambiente?` ≤100, `tipo`, `prioridade?` (padrão MEDIA), `valorEstimado?` ≥0 @Digits(12,2), `dataPrevista?`, `observacao?` | manutenção (201, status PLANEJADA) | 400 DTO inválido ou imóvel não vinculado à família | `/manutencoes/nova` | Integrada no código, testada com API simulada |
-| `GET …/manutencoes/{id}` | — | manutenção | 404 fora da família | `/manutencoes/{id}` | Integrada no código, testada com API simulada |
-| `PUT …/manutencoes/{id}` | todos os campos editáveis (`prioridade` obrigatória; sem `imovelId`) | manutenção | 409 se CONCLUIDA/CANCELADA ou conflito de versão; 404 | `/manutencoes/{id}/editar` | Integrada no código, testada com API simulada |
-| `PATCH …/{id}/cotacao` | sem corpo | manutenção | 409 transição não permitida | ações de situação | Integrada no código, testada com API simulada |
-| `PATCH …/{id}/aguardar` | sem corpo | manutenção | 409 | ações de situação | Integrada no código, testada com API simulada |
-| `PATCH …/{id}/iniciar` | sem corpo | manutenção (`dataInicio` = hoje, se vazia) | 409 | ações de situação | Integrada no código, testada com API simulada |
-| `PATCH …/{id}/concluir` | sem corpo | manutenção (`dataConclusao` = hoje) | 409 | ações de situação (com confirmação) | Integrada no código, testada com API simulada |
-| `PATCH …/{id}/cancelar` | sem corpo | manutenção | 409 | ações de situação (com confirmação) | Integrada no código, testada com API simulada |
+| `GET …/manutencoes` | — | `DadosDetalhamentoManutencao[]` por `criadoEm` desc; sem filtros nem paginação | 403 sem vínculo | `/manutencoes` (tabela, Kanban, indicadores), painel | Integrada, sem homologação real |
+| `POST …/manutencoes` | `imovelId` (>0), `titulo` 1–150, `descricao?`, `ambiente?` ≤100, `tipo`, `prioridade?` (padrão MEDIA), `valorEstimado?` ≥0 @Digits(12,2), `dataPrevista?`, `observacao?` | manutenção (201, status PLANEJADA) | 400 DTO inválido ou imóvel não vinculado à família | `/manutencoes/nova` | Integrada, sem homologação real |
+| `GET …/manutencoes/{id}` | — | manutenção | 404 fora da família | `/manutencoes/{id}` | Integrada, sem homologação real |
+| `PUT …/manutencoes/{id}` | todos os campos editáveis (`prioridade` obrigatória; sem `imovelId`) | manutenção | 409 se CONCLUIDA/CANCELADA ou conflito de versão; 404 | `/manutencoes/{id}/editar` | Integrada, sem homologação real |
+| `PATCH …/{id}/cotacao` | sem corpo | manutenção | 409 transição não permitida | ações de situação | Integrada, sem homologação real |
+| `PATCH …/{id}/aguardar` | sem corpo | manutenção | 409 | ações de situação | Integrada, sem homologação real |
+| `PATCH …/{id}/iniciar` | sem corpo | manutenção (`dataInicio` = hoje, se vazia) | 409 | ações de situação | Integrada, sem homologação real |
+| `PATCH …/{id}/concluir` | sem corpo | manutenção (`dataConclusao` = hoje) | 409 | ações de situação (com confirmação) | Integrada, sem homologação real |
+| `PATCH …/{id}/cancelar` | sem corpo | manutenção | 409 | ações de situação (com confirmação) | Integrada, sem homologação real |
 
 Transições (`Manutencao.validarTransicao`): PLANEJADA → EM_COTACAO, AGUARDANDO, EM_EXECUCAO, CANCELADA ·
 EM_COTACAO → AGUARDANDO, EM_EXECUCAO, CANCELADA · AGUARDANDO → EM_COTACAO, EM_EXECUCAO, CANCELADA · EM_EXECUCAO →
 AGUARDANDO, CONCLUIDA, CANCELADA · CONCLUIDA e CANCELADA são finais.
+
+## Fornecedores e cotações (publicados)
+
+> Fonte: `FornecedorController`, `CotacaoController`, `CotacaoService`, DTOs e migrations V10/V11 da `main` do
+> backend (`6585d02`), lidos somente para leitura em 14/12/2026; as 12 rotas constam no Swagger publicado nessa data.
+> 404 e 409 de `ResponseStatusException` chegam **sem mensagem** (`include-message=never`).
+
+| Método e caminho | Entrada | Saída | Regras HTTP (código) | Tela | Situação |
+| --- | --- | --- | --- | --- | --- |
+| `GET /familias/{f}/fornecedores` | — | `DadosDetalhamentoFornecedor[]` por nome | 403 | formulário de cotação | Integrada, sem homologação real |
+| `POST /familias/{f}/fornecedores` | `nome` 1–150, `telefone?` ≤30, `email?` (@Email) ≤150, `observacao?` | fornecedor (201) | 400; 403 (qualquer membro ativo) | diálogo "Novo fornecedor" | Integrada, sem homologação real |
+| `GET /familias/{f}/fornecedores/{id}` | — | fornecedor | 404 | — (não usada) | Não usada |
+| `GET …/manutencoes/{m}/cotacoes` | — | `DadosListagemCotacao[]` por `dataCotacao` desc (sem itens nem `familiaId`) | 404 manutenção fora da família | `/manutencoes/{m}/cotacoes` | Integrada, sem homologação real |
+| `POST …/cotacoes` | `fornecedorId`, `numeroOrcamento?` ≤60, `dataCotacao`, `observacao?` | cotação (201, total 0, não selecionada) | 400; 404 fornecedor/manutenção; 409 manutenção finalizada | `/cotacoes/nova` | Integrada, sem homologação real |
+| `GET …/cotacoes/{c}` | — | `DadosDetalhamentoCotacao` com `itens[]` | 404 (também se a cotação for de outra manutenção) | detalhe, edição, comparação | Integrada, sem homologação real |
+| `PUT …/cotacoes/{c}` | `numeroOrcamento?`, `dataCotacao`, `observacao?` (sem fornecedor) | cotação | 400; 404; 409 manutenção finalizada | `/cotacoes/{c}/editar` | Integrada, sem homologação real |
+| `POST …/cotacoes/{c}/itens` | `descricao` 1–200, `marca?` ≤100, `unidade` 1–20 (texto livre), `quantidade` >0 @Digits(9,3), `valorUnitario` ≥0 @Digits(12,2) | cotação inteira, total recalculado (201) | 400 (inclusive subtotal > 999.999.999.999,99); 404; 409 finalizada | diálogo "Adicionar item" | Integrada, sem homologação real |
+| `PUT …/cotacoes/{c}/itens/{i}` | mesmo DTO | cotação inteira | 400; 404; 409 | diálogo "Editar item" | Integrada, sem homologação real |
+| `DELETE …/cotacoes/{c}/itens/{i}` | — | cotação inteira (200) | 404; 409 último item de cotação selecionada ou finalizada | "Excluir" com confirmação | Integrada, sem homologação real |
+| `PUT …/cotacoes/{c}/selecionar` | sem corpo | cotação | 409 sem itens ou finalizada; idempotente | botão de seleção (lista e detalhe) | Integrada, sem homologação real |
+| `PUT …/cotacoes/{c}/desmarcar` | sem corpo | cotação | 409 finalizada; idempotente | botão de seleção | Integrada, sem homologação real |
+
+Subtotal: coluna gerada `ROUND(quantidade * valor_unitario, 2)`; total = soma dos subtotais, recalculado a cada
+alteração de item. V11 removeu o índice único de seleção: **várias cotações selecionadas por manutenção**.
 
 ## Operações que o frontend precisa e o OpenAPI não tem
 

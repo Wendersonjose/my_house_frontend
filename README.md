@@ -203,11 +203,23 @@ O detalhe da manutenção tem duas abas: **Detalhes** e **Cotações**. Contrato
   mas o subtotal e o total exibidos são os devolvidos pela API.
 - **Cadastro em etapas:** a cotação é criada primeiro; cada item é uma requisição separada com resultado próprio.
   Nada simula uma transação entre várias requisições.
-- **Comparação:** só itens com descrição e unidade idênticas (ignorando maiúsculas e espaços) têm a diferença de valor
-  unitário destacada ("Menor valor unitário", com texto e ícone). Nomes parecidos não são considerados equivalentes, e
-  a tela nunca indica uma "melhor proposta".
-- **409 sem mensagem:** a API responde 409 sem texto. A Server Action consulta a manutenção de novo para dizer se ela
-  foi encerrada ou se o motivo é a regra da operação (sem itens, último item).
+- **Comparação:** itens com descrição e unidade idênticas (ignorando maiúsculas e espaços) ficam na mesma linha, mas
+  a diferença de valor unitário ("Menor valor unitário", com texto e ícone) só é calculada entre propostas com a
+  **mesma marca**. Item sem marca só se compara com outro sem marca; marcas diferentes aparecem lado a lado com o
+  aviso "marcas diferentes, sem comparação de valor". Nomes parecidos não são considerados equivalentes, e a tela
+  nunca indica uma "melhor proposta".
+- **409 sem mensagem:** a API responde 409 sem texto. A Server Action consulta a manutenção de novo e, quando é o
+  caso, a cotação: só afirma "manutenção encerrada", "cotação sem itens" ou "último item de cotação selecionada" se o
+  estado atual confirmar. Se a consulta falhar ou nada confirmar (alteração simultânea, motivo desconhecido), a
+  mensagem diz apenas que a API recusou por conflito, que a operação não foi feita e que é preciso atualizar a página.
+- **Respostas conferidas:** toda resposta sobre uma cotação precisa trazer o mesmo `id` pedido, a mesma família e a
+  mesma manutenção, ids de item sem repetição e, ao editar ou excluir um item, o item presente ou ausente conforme a
+  operação. Fora disso a resposta é descartada como inválida (nada parcial na tela). O `id` de uma cotação nova é
+  conferido como UUID antes de montar o link do detalhe.
+- **Limite de observações:** a API guarda `observacao` de cotação e de fornecedor como `TEXT`, sem limite no DTO. O
+  site adota **5.000 caracteres** (validado no navegador e de novo na Server Action, contados depois de remover
+  espaços das pontas) e avisa no campo. Registros já existentes com texto maior são exibidos inteiros, mas precisam
+  ser encurtados para salvar uma edição pelo site.
 - **Fornecedores:** cadastro rápido no formulário de cotação. A API não tem edição nem exclusão de fornecedor.
 
 ### Gestão financeira

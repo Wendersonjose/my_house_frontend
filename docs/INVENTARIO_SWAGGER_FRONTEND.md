@@ -118,12 +118,12 @@ AGUARDANDO, CONCLUIDA, CANCELADA · CONCLUIDA e CANCELADA são finais.
 | Método e caminho | Entrada | Saída | Regras HTTP (código) | Tela | Situação |
 | --- | --- | --- | --- | --- | --- |
 | `GET /familias/{f}/fornecedores` | — | `DadosDetalhamentoFornecedor[]` por nome | 403 | formulário de cotação | Integrada, sem homologação real |
-| `POST /familias/{f}/fornecedores` | `nome` 1–150, `telefone?` ≤30, `email?` (@Email) ≤150, `observacao?` | fornecedor (201) | 400; 403 (qualquer membro ativo) | diálogo "Novo fornecedor" | Integrada, sem homologação real |
+| `POST /familias/{f}/fornecedores` | `nome` 1–150, `telefone?` ≤30, `email?` (@Email) ≤150, `observacao?` (TEXT; o site limita a 5.000) | fornecedor (201) | 400; 403 (qualquer membro ativo) | diálogo "Novo fornecedor" | Integrada, sem homologação real |
 | `GET /familias/{f}/fornecedores/{id}` | — | fornecedor | 404 | — (não usada) | Não usada |
 | `GET …/manutencoes/{m}/cotacoes` | — | `DadosListagemCotacao[]` por `dataCotacao` desc (sem itens nem `familiaId`) | 404 manutenção fora da família | `/manutencoes/{m}/cotacoes` | Integrada, sem homologação real |
-| `POST …/cotacoes` | `fornecedorId`, `numeroOrcamento?` ≤60, `dataCotacao`, `observacao?` | cotação (201, total 0, não selecionada) | 400; 404 fornecedor/manutenção; 409 manutenção finalizada | `/cotacoes/nova` | Integrada, sem homologação real |
+| `POST …/cotacoes` | `fornecedorId`, `numeroOrcamento?` ≤60, `dataCotacao`, `observacao?` (TEXT; o site limita a 5.000) | cotação (201, total 0, não selecionada) | 400; 404 fornecedor/manutenção; 409 manutenção finalizada | `/cotacoes/nova` | Integrada, sem homologação real |
 | `GET …/cotacoes/{c}` | — | `DadosDetalhamentoCotacao` com `itens[]` | 404 (também se a cotação for de outra manutenção) | detalhe, edição, comparação | Integrada, sem homologação real |
-| `PUT …/cotacoes/{c}` | `numeroOrcamento?`, `dataCotacao`, `observacao?` (sem fornecedor) | cotação | 400; 404; 409 manutenção finalizada | `/cotacoes/{c}/editar` | Integrada, sem homologação real |
+| `PUT …/cotacoes/{c}` | `numeroOrcamento?`, `dataCotacao`, `observacao?` (TEXT; o site limita a 5.000; sem fornecedor) | cotação | 400; 404; 409 manutenção finalizada | `/cotacoes/{c}/editar` | Integrada, sem homologação real |
 | `POST …/cotacoes/{c}/itens` | `descricao` 1–200, `marca?` ≤100, `unidade` 1–20 (texto livre), `quantidade` >0 @Digits(9,3), `valorUnitario` ≥0 @Digits(12,2) | cotação inteira, total recalculado (201) | 400 (inclusive subtotal > 999.999.999.999,99); 404; 409 finalizada | diálogo "Adicionar item" | Integrada, sem homologação real |
 | `PUT …/cotacoes/{c}/itens/{i}` | mesmo DTO | cotação inteira | 400; 404; 409 | diálogo "Editar item" | Integrada, sem homologação real |
 | `DELETE …/cotacoes/{c}/itens/{i}` | — | cotação inteira (200) | 404; 409 último item de cotação selecionada ou finalizada | "Excluir" com confirmação | Integrada, sem homologação real |

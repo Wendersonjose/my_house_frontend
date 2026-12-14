@@ -74,7 +74,7 @@
 | **NOVO** · Limite de tamanho em `descricao` e `observacao` de manutenção | Hoje são `TEXT` sem limite no DTO; o site limita a 5.000 caracteres |
 | **NOVO** · Filtros e paginação em `GET …/manutencoes` | Hoje o site filtra e ordena a lista inteira no navegador |
 | **NOVO** · Ordem dos itens da cotação | A consulta não tem `ORDER BY`; o site ordena por descrição para os itens não mudarem de lugar |
-| **NOVO** · Limite de tamanho em `observacao` de cotação e fornecedor | `TEXT` sem limite no DTO; o site limita a 5.000 caracteres |
+| **NOVO** · Limite de tamanho em `observacao` de cotação e fornecedor | `TEXT` sem limite no DTO; o site limita a 5.000 caracteres (`LIMITE_OBSERVACAO` em `src/features/cotacoes/schemas.ts`, com aviso no campo). Quando a API definir um limite, alinhar os dois |
 
 ### Demais melhorias
 

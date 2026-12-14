@@ -142,6 +142,20 @@ describe("contrato", () => {
     expect(parseFornecedores(parseJsonPreservingNumbers(forn), FAMILIA_FICTICIA)).toBeNull();
   });
 
+  it("recusa resposta de outra cotação, itens repetidos e item fora do esperado", () => {
+    const j = (itens: string[]) => parseJsonPreservingNumbers(detalheJ(1, { total: "960.00", selecionada: false, itens }));
+    expect(parseCotacao(j([TELHA]), FAMILIA_FICTICIA, M, C(1))).not.toBeNull();
+    // Id em maiúsculas é o mesmo UUID.
+    expect(parseCotacao(j([TELHA]), FAMILIA_FICTICIA, M, C(1).toUpperCase())).not.toBeNull();
+    expect(parseCotacao(j([TELHA]), FAMILIA_FICTICIA, M, C(2))).toBeNull();
+    expect(parseCotacao(j([TELHA, TELHA]), FAMILIA_FICTICIA, M, C(1))).toBeNull();
+    expect(parseCotacao(j([TELHA]), FAMILIA_FICTICIA, M, C(1), { id: I(1), presente: true })).not.toBeNull();
+    expect(parseCotacao(j([TELHA]), FAMILIA_FICTICIA, M, C(1), { id: I(1), presente: false })).toBeNull();
+    expect(parseCotacao(j([]), FAMILIA_FICTICIA, M, C(1), { id: I(1), presente: true })).toBeNull();
+    const semId = parseJsonPreservingNumbers(detalheJ(1, { total: "0.00", selecionada: false, itens: [] }).replace(`"id":"${C(1)}"`, '"id":"../../admin"'));
+    expect(parseCotacao(semId, FAMILIA_FICTICIA, M)).toBeNull();
+  });
+
   it("payloads: cadastro com fornecedor; PUT sem fornecedor; nunca valor total; decimais exatos no item", () => {
     const v = { fornecedorId: F(1), numeroOrcamento: "ORC-001", dataCotacao: "2026-12-14", observacao: "" };
     const post = cadastroCotacaoPayload(cotacaoSchema.parse(v));
@@ -196,14 +210,47 @@ describe("regras", () => {
   });
 
   it("compara só itens com descrição e unidade idênticas (sem equivalência por semelhança)", () => {
-    const a = detalhe({ total: "0.00", selecionada: false, itens: [itemJ(1, "Tinta acrílica fosca 18L", "UN", "6", "389.90", "2339.40")] }, 1);
-    const b = detalhe({ total: "0.00", selecionada: false, itens: [itemJ(2, "tinta acrílica  fosca 18l", "un", "6", "412.00", "2472.00")] }, 2);
+    const a = detalhe({ total: "0.00", selecionada: false, itens: [itemJ(1, "Tinta acrílica fosca 18L", "UN", "6", "389.90", "2339.40", "Marca A")] }, 1);
+    const b = detalhe({ total: "0.00", selecionada: false, itens: [itemJ(2, "tinta acrílica  fosca 18l", "un", "6", "412.00", "2472.00", " marca  a ")] }, 2);
     const c = detalhe({ total: "0.00", selecionada: false, itens: [itemJ(3, "Tinta acrilica fosca 18L", "UN", "6", "300.00", "1800.00")] }, 3);
     const linhas = montarComparacao([a, b, c]);
     const igual = linhas.find((l) => l.comparavel)!;
     expect(igual.celulas.map((x) => x.diferencaUnitario)).toEqual([BigInt(0), BigInt(2210), null]);
     // Sem acento é outro texto: não vira "equivalente".
     expect(linhas.filter((l) => !l.comparavel)).toHaveLength(1);
+  });
+
+  it("compara valor só entre propostas da mesma marca; sem marca não equivale a marca informada", () => {
+    const umItem = (n: number, v: string, marca: string | null) => itemJ(n, "Tinta acrílica fosca 18L", "UN", "1", v, v, marca);
+    const cot = (n: number, v: string, marca: string | null) => detalhe({ total: v, selecionada: false, itens: [umItem(n, v, marca)] }, n);
+
+    const diferentes = montarComparacao([cot(1, "389.90", "Marca A"), cot(2, "412.00", "Marca B")])[0];
+    expect(diferentes).toMatchObject({ comparavel: false, motivo: "marcas-diferentes" });
+    expect(diferentes.celulas.map((c) => c.diferencaUnitario)).toEqual([null, null]);
+
+    const semMarca = montarComparacao([cot(1, "389.90", "Marca A"), cot(2, "300.00", null)])[0];
+    expect(semMarca).toMatchObject({ comparavel: false, motivo: "marcas-diferentes" });
+
+    const ambasSem = montarComparacao([cot(1, "389.90", null), cot(2, "300.00", "")])[0];
+    expect(ambasSem.comparavel).toBe(true);
+    expect(ambasSem.celulas.map((c) => c.diferencaUnitario)).toEqual([BigInt(8990), BigInt(0)]);
+
+    // Três propostas: A e A comparadas entre si; B fica de fora.
+    const misto = montarComparacao([cot(1, "389.90", "Marca A"), cot(2, "412.00", "marca a"), cot(3, "100.00", "Marca B")])[0];
+    expect(misto.comparavel).toBe(true);
+    expect(misto.celulas.map((c) => c.diferencaUnitario)).toEqual([BigInt(0), BigInt(2210), null]);
+
+    expect(montarComparacao([cot(1, "389.90", "Marca A")])[0].motivo).toBe("uma-proposta");
+  });
+
+  it("observações: limite de 5.000 caracteres com mensagem clara", () => {
+    const v = { fornecedorId: F(1), numeroOrcamento: "", dataCotacao: "2026-12-14" };
+    expect(cotacaoSchema.safeParse({ ...v, observacao: "x".repeat(5000) }).success).toBe(true);
+    const r = cotacaoSchema.safeParse({ ...v, observacao: "x".repeat(5001) });
+    expect(r.success).toBe(false);
+    expect(r.error?.issues[0].message).toBe("Use no máximo 5.000 caracteres.");
+    // Espaços das pontas não contam.
+    expect(cotacaoSchema.safeParse({ ...v, observacao: ` ${"x".repeat(5000)} ` }).success).toBe(true);
   });
 
   it("ids de comparação: só UUIDs, sem repetição, no máximo 4", () => {
@@ -228,24 +275,64 @@ describe("Server Actions (fetch simulado)", () => {
     expect(calls[0]).toMatchObject({ url: `${BASE}/${C(1)}/desmarcar`, method: "PUT" });
   });
 
-  it("409 ao selecionar: diz se faltam itens ou se a manutenção foi encerrada", async () => {
-    respond(springErro(409), ok(manutJ("EM_COTACAO")));
+  it("409 ao selecionar: só diz 'sem itens' ou 'encerrada' quando a consulta confirma", async () => {
+    respond(springErro(409), ok(manutJ("EM_COTACAO")), ok(detalheJ(1, { total: "0.00", selecionada: false, itens: [] })));
     const semItens = await alterarSelecaoAction(M, C(1), true);
     expect(semItens).toMatchObject({ ok: false, kind: "conflict" });
     expect(semItens.message).toMatch(/sem itens/);
     expect(calls[1]).toMatchObject({ method: "GET", url: `http://localhost:8080/familias/${FAMILIA_FICTICIA}/manutencoes/${M}` });
+    expect(calls[2]).toMatchObject({ method: "GET", url: `${BASE}/${C(1)}` });
 
     calls = [];
     respond(springErro(409), ok(manutJ("CONCLUIDA")));
     const encerrada = await alterarSelecaoAction(M, C(1), true);
     expect(encerrada.message).toMatch(/somente leitura/);
+    expect(calls).toHaveLength(2);
   });
 
-  it("409 ao excluir: último item de cotação selecionada", async () => {
+  it("409 com causa não confirmada: mensagem genérica, sem inventar motivo", async () => {
+    // A cotação já tem itens: "sem itens" não se confirma.
+    respond(springErro(409), ok(manutJ("EM_COTACAO")), ok(detalheJ(1, { total: "960.00", selecionada: false, itens: [TELHA] })));
+    const comItens = await alterarSelecaoAction(M, C(1), true);
+    expect(comItens.message).toMatch(/conflito.*não foi feita.*Atualize a página/);
+    expect(comItens.message).not.toMatch(/sem itens|somente leitura/);
+
+    // Falha ao consultar a manutenção.
+    calls = [];
+    respond(springErro(409), springErro(500));
+    const semConsulta = await alterarSelecaoAction(M, C(1), true);
+    expect(semConsulta.message).toMatch(/conflito.*não foi feita/);
+
+    // Desmarcar e editar não têm motivo próprio conhecido além do encerramento.
+    calls = [];
     respond(springErro(409), ok(manutJ("EM_COTACAO")));
+    const desmarcar = await alterarSelecaoAction(M, C(1), false);
+    expect(desmarcar.message).toMatch(/conflito.*não foi feita/);
+    expect(calls).toHaveLength(2);
+
+    calls = [];
+    respond(springErro(409), ok(manutJ("EM_ANDAMENTO")));
+    const edicao = await salvarCotacaoAction(M, C(1), { fornecedorId: F(1), numeroOrcamento: "", dataCotacao: "2026-12-14", observacao: "" });
+    expect(edicao.message).toMatch(/conflito.*não foi feita/);
+  });
+
+  it("409 ao excluir: último item só quando a cotação está selecionada com aquele único item", async () => {
+    respond(springErro(409), ok(manutJ("EM_COTACAO")), ok(detalheJ(1, { total: "960.00", selecionada: true, itens: [TELHA] })));
     const r = await excluirItemAction(M, C(1), I(1));
     expect(calls[0]).toMatchObject({ method: "DELETE", url: `${BASE}/${C(1)}/itens/${I(1)}` });
     expect(r.message).toMatch(/último item de uma cotação selecionada/);
+
+    calls = [];
+    respond(springErro(409), ok(manutJ("EM_COTACAO")), ok(detalheJ(1, { total: "960.00", selecionada: false, itens: [TELHA] })));
+    const naoSelecionada = await excluirItemAction(M, C(1), I(1));
+    expect(naoSelecionada.message).toMatch(/conflito.*não foi feita/);
+  });
+
+  it("resposta de outra cotação é descartada como inválida", async () => {
+    respond(ok(detalheJ(2, { total: "960.00", selecionada: true, itens: [TELHA] })));
+    const r = await alterarSelecaoAction(M, C(1), true);
+    expect(r).toMatchObject({ ok: false });
+    expect(mocks.refresh).not.toHaveBeenCalled();
   });
 
   it("excluir com sucesso volta ao detalhe com aviso", async () => {
@@ -387,6 +474,15 @@ describe("componentes", () => {
     await waitFor(() => expect(screen.getByLabelText(/Fornecedor/, { selector: "select" })).toHaveValue(F(9)));
     await user.click(screen.getByRole("button", { name: "Cadastrar cotação" }));
     expect(salvar).toHaveBeenCalledWith(M, null, expect.objectContaining({ fornecedorId: F(9), dataCotacao: "2026-12-14" }));
+  });
+
+  it("comparação: marcas diferentes aparecem lado a lado sem diferença de valor", () => {
+    const a = detalhe({ nome: "Loja A", total: "389.90", selecionada: false, itens: [itemJ(1, "Tinta acrílica fosca 18L", "UN", "1", "389.90", "389.90", "Marca A")] }, 1);
+    const b = detalhe({ nome: "Loja B", total: "412.00", selecionada: false, itens: [itemJ(2, "Tinta acrílica fosca 18L", "UN", "1", "412.00", "412.00", "Marca B")] }, 2);
+    render(<ComparacaoCotacoes cotacoes={[a, b]} />);
+    expect(screen.queryByText("Menor valor unitário")).toBeNull();
+    expect(screen.queryByText(/por unidade em relação ao menor/)).toBeNull();
+    expect(screen.getByText(/marcas diferentes, sem comparação de valor/)).toBeInTheDocument();
   });
 
   it("comparação destaca diferença só em itens idênticos e não elege melhor proposta", () => {

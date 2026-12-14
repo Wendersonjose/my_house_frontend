@@ -14,6 +14,9 @@ export const AVISOS = {
   "manutencao-criada": "Manutenção cadastrada como planejada.",
   "manutencao-editada": "Alterações da manutenção salvas.",
   "situacao-alterada": "Situação da manutenção atualizada.",
+  "cotacao-criada": "Cotação cadastrada. Agora adicione os itens da proposta; o total é calculado pela API.",
+  "cotacao-editada": "Informações da cotação salvas.",
+  "item-excluido": "Item excluído. O total da cotação foi recalculado pela API.",
   "documento-excluido": "Documento excluído. Ele deixa de aparecer na lista; a API mantém o registro (exclusão lógica).",
 } as const;
 

@@ -10,6 +10,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SessionExpiredAction } from "@/features/auth/components/session-expired-action";
+import { AbasManutencao } from "@/features/cotacoes/components/navegacao";
 import { requireFamilyScope } from "@/features/familia/scope";
 import { aviso } from "@/features/financas/avisos";
 import { isUuidLike } from "@/features/financas/ids";
@@ -40,6 +41,7 @@ async function Conteudo({ params, searchParams }: PageProps<"/manutencoes/[id]">
 
   return (
     <div className="grid gap-4">
+      <AbasManutencao id={m.id} ativa="detalhes" />
       {mensagem ? <Notice tone="success">{mensagem}</Notice> : null}
       <div className="flex flex-wrap gap-2">
         <Button asChild variant="outline" size="sm">

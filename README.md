@@ -134,6 +134,8 @@ saem **sem mensagem**, por causa de `include-message=never`. O frontend trata to
 | B | Imóveis: listagem e detalhe autorizados, busca local, cadastro na família (ADMIN), atualização parcial | Concluída na branch `feat/conclusao-modulos-swagger` |
 | D | Painel: evolução mensal (gráfico), próximos vencimentos, histórico por competência | Concluída na branch `feat/conclusao-modulos-swagger` |
 | E | Pagamentos (vencidos, a vencer, histórico) e documentos (envio, download, edição e exclusão lógica) | Concluída na branch `feat/conclusao-modulos-swagger` |
+| F | Manutenções: indicadores, tabela, Kanban, cadastro, edição e mudança de situação | Concluída (na `main`, PR #7) |
+| G | Cotações de manutenções: fornecedores, itens, seleção múltipla, comparação | Concluída na branch `feat/modulo-cotacoes` |
 
 Todas as telas com escopo de família passam por `requireFamilyScope` (páginas) ou `resolveFamilyAccess` (Server
 Actions), que resolvem a família com `GET /familias/minhas`. Sem família selecionada, nada é consultado nem alterado.
@@ -160,7 +162,7 @@ pior caso tem ~1,3 KB. Arquivos entre 4 MB e 10 MB (limite da API) dependem de u
 
 ### Manutenções
 
-| Rota | O que faz | Endpoints (branch `feat/modulo-manutencoes`, ainda não publicada) |
+| Rota | O que faz | Endpoints (publicados na `main` do backend) |
 | --- | --- | --- |
 | `/manutencoes` | Indicadores (total, por situação, urgentes e atrasadas em aberto, estimado em aberto), filtros e ordenação locais, tabela no desktop, cartões no celular e Kanban por situação | `GET …/manutencoes` |
 | `/manutencoes/nova` | Cadastro (status inicial Planejada, prioridade padrão Média); imóveis só da família atual | `POST …/manutencoes` |
@@ -175,8 +177,50 @@ pior caso tem ~1,3 KB. Arquivos entre 4 MB e 10 MB (limite da API) dependem de u
   ainda pode sobrescrever alterações posteriores (pendência no backend).
 - "Atrasada": data prevista anterior a hoje (Brasília) e não concluída nem cancelada. "Estimado em aberto" soma
   estimativas das manutenções abertas; não é valor pago.
-- Fornecedores, cotações, materiais, despesas vinculadas, fotos, recorrência e garantias **não** foram
-  implementados: não há contratos no backend.
+- Fornecedores e cotações estão na seção abaixo. Materiais, despesas vinculadas, fotos, recorrência e garantias
+  **não** foram implementados: não há contratos no backend.
+
+### Cotações
+
+O detalhe da manutenção tem duas abas: **Detalhes** e **Cotações**. Contratos conferidos na `main` do backend
+(`6585d02`, Flyway V10/V11) e no Swagger publicado em 14/12/2026.
+
+| Rota | O que faz | Endpoints |
+| --- | --- | --- |
+| `/manutencoes/{id}/cotacoes` | Indicadores (cotações, selecionadas, total selecionado, estimado e diferença), filtros por fornecedor e seleção, ordenação por data, fornecedor e valor (na página), lista em cartões no celular e tabela no desktop, seleção independente por cotação, escolha de 2 a 4 propostas para comparar | `GET …/manutencoes/{id}`, `GET …/cotacoes`, `PUT …/cotacoes/{c}/selecionar`, `PUT …/cotacoes/{c}/desmarcar` |
+| `/manutencoes/{id}/cotacoes/nova` | Fornecedor, número do orçamento, data e observações; botão "Novo fornecedor" (cadastro rápido); o total não é digitado | `GET·POST /familias/{f}/fornecedores`, `POST …/cotacoes` |
+| `/manutencoes/{id}/cotacoes/{c}` | Dados gerais, total da API, seleção, tabela de itens com adicionar, editar e excluir (com confirmação) | `GET …/cotacoes/{c}`, `POST …/itens`, `PUT·DELETE …/itens/{item}`, seleção |
+| `/manutencoes/{id}/cotacoes/{c}/editar` | Número, data e observações; o fornecedor não muda (o PUT da API não aceita) | `PUT …/cotacoes/{c}` |
+| `/manutencoes/{id}/cotacoes/comparar?c=…` | Propostas lado a lado: data, seleção, total, observações e itens | `GET …/cotacoes/{c}` (uma consulta por cotação) |
+
+- **Seleção múltipla:** cada cotação tem seu próprio botão (com `aria-pressed`); marcar uma não desmarca as outras.
+  Selecionar não muda a situação da manutenção, não cria lançamento financeiro e não significa pagamento ou contrato.
+- **Regras do backend espelhadas:** cotação sem itens não pode ser selecionada (no detalhe o botão fica desativado;
+  na lista, a API não informa os itens e o 409 é explicado); o último item de uma cotação selecionada não pode ser
+  excluído; manutenção concluída ou cancelada deixa tudo somente leitura. Não existe exclusão de cotação inteira.
+- **Valores:** quantidade com até 3 casas e valores com 2 casas, sempre em inteiros (`bigint`) e enviados como
+  número JSON exato. O formulário mostra uma prévia do subtotal (`ROUND(q × v, 2)`, como a coluna gerada do banco),
+  mas o subtotal e o total exibidos são os devolvidos pela API.
+- **Cadastro em etapas:** a cotação é criada primeiro; cada item é uma requisição separada com resultado próprio.
+  Nada simula uma transação entre várias requisições.
+- **Comparação:** itens com descrição e unidade idênticas (ignorando maiúsculas e espaços) ficam na mesma linha, mas
+  a diferença de valor unitário ("Menor valor unitário", com texto e ícone) só é calculada entre propostas com a
+  **mesma marca**. Item sem marca só se compara com outro sem marca; marcas diferentes aparecem lado a lado com o
+  aviso "marcas diferentes, sem comparação de valor". Nomes parecidos não são considerados equivalentes, e a tela
+  nunca indica uma "melhor proposta".
+- **409 sem mensagem:** a API responde 409 sem texto. A Server Action consulta a manutenção de novo e, quando é o
+  caso, a cotação: só afirma "manutenção encerrada", "cotação sem itens" ou "último item de cotação selecionada" se o
+  estado atual confirmar. Se a consulta falhar ou nada confirmar (alteração simultânea, motivo desconhecido), a
+  mensagem diz apenas que a API recusou por conflito, que a operação não foi feita e que é preciso atualizar a página.
+- **Respostas conferidas:** toda resposta sobre uma cotação precisa trazer o mesmo `id` pedido, a mesma família e a
+  mesma manutenção, ids de item sem repetição e, ao editar ou excluir um item, o item presente ou ausente conforme a
+  operação. Fora disso a resposta é descartada como inválida (nada parcial na tela). O `id` de uma cotação nova é
+  conferido como UUID antes de montar o link do detalhe.
+- **Limite de observações:** a API guarda `observacao` de cotação e de fornecedor como `TEXT`, sem limite no DTO. O
+  site adota **5.000 caracteres** (validado no navegador e de novo na Server Action, contados depois de remover
+  espaços das pontas) e avisa no campo. Registros já existentes com texto maior são exibidos inteiros, mas precisam
+  ser encurtados para salvar uma edição pelo site.
+- **Fornecedores:** cadastro rápido no formulário de cotação. A API não tem edição nem exclusão de fornecedor.
 
 ### Gestão financeira
 

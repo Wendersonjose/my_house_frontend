@@ -24,6 +24,7 @@ import { generateKeyPairSync, randomUUID, sign, verify } from "node:crypto";
 
 import { criarEstado, parseBody, rotear } from "./mock-financas.mjs";
 import { cadastrarImovel, prepararEstadoExtra, rotearDocumentos, rotearImoveis } from "./mock-imoveis-documentos.mjs";
+import { prepararCotacoes, rotearCotacoes } from "./mock-cotacoes.mjs";
 import { prepararManutencoes, rotearManutencoes } from "./mock-manutencoes.mjs";
 
 const AUTH_PORT = Number(process.env.MOCK_AUTH_PORT ?? 54321);
@@ -178,7 +179,10 @@ for (const l of estadoBeta.lancamentos) {
 }
 const ESTADOS = { [MOCK_FAMILY_ID]: estado, [FAMILIA_BETA]: estadoBeta };
 prepararManutencoes(estado, USERS["casal@minhacasa.test"].id, 7);
+prepararCotacoes(estado);
 estadoBeta.manutencoes = [];
+estadoBeta.fornecedores = [];
+estadoBeta.cotacoes = [];
 const NOMES = { [MOCK_FAMILY_ID]: "Casa da Família Exemplo", [FAMILIA_BETA]: "Família Beta (fictícia)" };
 
 /** Vínculos ativos por usuário (o que GET /familias/minhas devolve). */
@@ -288,6 +292,7 @@ const springServer = createServer(async (req, res) => {
   }
   const imoveisDaFamilia = estadoFamilia.imoveis.filter((i) => i.familiaId === estadoFamilia.familiaId).map((i) => i.id);
   const resposta =
+    rotearCotacoes(estadoFamilia, req.method, url.pathname, corpo) ??
     rotearManutencoes(estadoFamilia, claims.sub, req.method, url.pathname, corpo, imoveisDaFamilia) ??
     rotear(estadoFamilia, claims.sub, req.method, url.pathname, url.searchParams, corpo);
   if (!resposta) return send(res, 404, { timestamp: new Date().toISOString(), status: 404, error: "Not Found", path: url.pathname });

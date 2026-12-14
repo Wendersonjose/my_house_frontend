@@ -24,11 +24,17 @@ export const LIMITE_MONETARIO = BigInt("99999999999999");
 /** 999.999.999,999 em milésimos. */
 const MAX_QUANTIDADE = BigInt("999999999999");
 
+/**
+ * Limite adotado pelo site para `observacao` de cotação e de fornecedor. A API
+ * guarda TEXT sem limite no DTO (pendência registrada no backend).
+ */
+export const LIMITE_OBSERVACAO = 5000;
+
 const textoOpcional = (max: number) =>
   z
     .string()
     .trim()
-    .max(max, max === 5000 ? "Texto longo demais." : `Use no máximo ${max} caracteres.`)
+    .max(max, `Use no máximo ${max.toLocaleString("pt-BR")} caracteres.`)
     .transform((v) => (v === "" ? null : v));
 
 const dataObrigatoria = z
@@ -46,7 +52,7 @@ export const cotacaoSchema = z.object({
     .transform((v) => v.toLowerCase()),
   numeroOrcamento: textoOpcional(60),
   dataCotacao: dataObrigatoria,
-  observacao: textoOpcional(5000),
+  observacao: textoOpcional(LIMITE_OBSERVACAO),
 });
 
 /** Na edição o fornecedor não muda (o PUT da API não aceita fornecedorId). */
@@ -165,7 +171,7 @@ export const fornecedorSchema = z.object({
   nome: z.string().trim().min(1, "Informe o nome do fornecedor.").max(150, "Use no máximo 150 caracteres."),
   telefone: textoOpcional(30),
   email: textoOpcional(150).refine((v) => v === null || EMAIL_RE.test(v), "Informe um e-mail válido."),
-  observacao: textoOpcional(5000),
+  observacao: textoOpcional(LIMITE_OBSERVACAO),
 });
 
 export type FornecedorFormValues = z.input<typeof fornecedorSchema>;

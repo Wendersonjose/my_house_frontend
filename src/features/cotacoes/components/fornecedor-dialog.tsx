@@ -84,8 +84,8 @@ export function FornecedorDialog({
               <Input {...form.register("email")} type="email" maxLength={150} autoComplete="email" {...fieldA11y("f-email", { error: e("email") })} className="h-10" />
             </FormField>
           </div>
-          <FormField id="f-obs" label="Observações" error={e("observacao")}>
-            <Textarea {...form.register("observacao")} rows={2} {...fieldA11y("f-obs", { error: e("observacao") })} />
+          <FormField id="f-obs" label="Observações" error={e("observacao")} hint="Até 5.000 caracteres.">
+            <Textarea {...form.register("observacao")} rows={2} {...fieldA11y("f-obs", { error: e("observacao"), hint: "x" })} />
           </FormField>
           <div aria-live="polite">
             <ActionNotice result={result} returnTo={retorno} />

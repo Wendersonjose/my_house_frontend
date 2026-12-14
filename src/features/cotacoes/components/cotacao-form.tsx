@@ -146,7 +146,7 @@ export function CotacaoForm({
           </FormField>
 
           <div className="sm:col-span-2">
-            <FormField id="c-form-obs" label="Observações" error={e("observacao")} hint="Condições, prazo de entrega, forma de pagamento, validade da proposta…">
+            <FormField id="c-form-obs" label="Observações" error={e("observacao")} hint="Condições, prazo de entrega, forma de pagamento, validade da proposta… Até 5.000 caracteres.">
               <Textarea {...form.register("observacao")} rows={3} {...fieldA11y("c-form-obs", { error: e("observacao"), hint: "x" })} />
             </FormField>
           </div>

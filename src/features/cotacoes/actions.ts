@@ -12,7 +12,7 @@ import { actionErrorFromApi, invalidInput, unavailable, type ActionFailure, type
 import type { ApiError } from "@/lib/api/errors";
 import { formatBRL } from "@/lib/money";
 
-import { adicionarItem, alterarSelecao, atualizarCotacao, atualizarItem, cadastrarCotacao, cadastrarFornecedor, excluirItem } from "./api";
+import { adicionarItem, alterarSelecao, atualizarCotacao, atualizarItem, buscarCotacao, cadastrarCotacao, cadastrarFornecedor, excluirItem } from "./api";
 import {
   atualizacaoCotacaoPayload,
   cadastroCotacaoPayload,
@@ -23,6 +23,7 @@ import {
   itemPayload,
   itemSchema,
 } from "./schemas";
+import type { Cotacao } from "./types";
 
 /**
  * Mutações de cotações, itens e fornecedores. Entrada validada de novo no
@@ -31,8 +32,8 @@ import {
  * sucesso só é informado depois da resposta do backend.
  *
  * O backend responde 409 sem mensagem (ResponseStatusException com
- * include-message=never). Quando há mais de um motivo possível, a
- * manutenção é consultada de novo para dizer qual foi.
+ * include-message=never). O motivo só é afirmado quando o estado atual,
+ * consultado de novo, o confirma; senão a mensagem é genérica.
  */
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -45,14 +46,28 @@ async function acesso(returnTo: string): Promise<Acesso | ActionFailure> {
 }
 const falhou = (v: Acesso | ActionFailure): v is ActionFailure => "ok" in v;
 
-const FINALIZADA = "A manutenção foi concluída ou cancelada: as cotações agora são somente leitura. Nada foi alterado.";
+const FINALIZADA = "A manutenção foi concluída ou cancelada: as cotações agora são somente leitura. A operação não foi feita.";
+const CONFLITO_INDETERMINADO =
+  "A API recusou a operação por conflito com a situação atual dos dados, sem informar o motivo, e ela não foi feita. " +
+  "Atualize a página e confira a cotação e a situação da manutenção antes de tentar de novo.";
 
-/** 409: manutenção finalizada ou `outroMotivo`. Consulta a manutenção para escolher a mensagem. */
-async function conflito(a: Acesso, manutencaoId: string, error: ApiError, outroMotivo: string | null): Promise<ActionFailure> {
-  let mensagem = outroMotivo ?? FINALIZADA;
-  if (outroMotivo !== null) {
-    const m = await buscarManutencao(a, manutencaoId);
-    if (m.ok && estaEncerrada(m.data.status)) mensagem = FINALIZADA;
+/** Motivo específico de um 409, aceito só se o estado atual da cotação o confirmar. */
+type MotivoConflito = { cotacaoId: string; mensagem: string; confirma: (c: Cotacao) => boolean };
+
+/**
+ * Explica um 409 sem mensagem. Ordem: (1) manutenção encerrada, se a
+ * consulta confirmar; (2) `motivo`, se a cotação consultada confirmar;
+ * (3) mensagem genérica (inclui falha nas consultas, alteração simultânea
+ * ou motivo que o site não conhece).
+ */
+async function conflito(a: Acesso, manutencaoId: string, error: ApiError, motivo: MotivoConflito | null): Promise<ActionFailure> {
+  let mensagem = CONFLITO_INDETERMINADO;
+  const m = await buscarManutencao(a, manutencaoId);
+  if (m.ok && estaEncerrada(m.data.status)) {
+    mensagem = FINALIZADA;
+  } else if (m.ok && motivo !== null) {
+    const c = await buscarCotacao(a, manutencaoId, motivo.cotacaoId);
+    if (c.ok && motivo.confirma(c.data)) mensagem = motivo.mensagem;
   }
   return actionErrorFromApi(error, { conflict: mensagem });
 }
@@ -106,7 +121,14 @@ export async function alterarSelecaoAction(manutencaoId: string, cotacaoId: stri
   const r = await alterarSelecao(a, manutencaoId, cotacaoId, selecionar);
   if (!r.ok) {
     if (r.error.kind === "conflict") {
-      const falha = await conflito(a, manutencaoId, r.error, selecionar ? "Uma cotação sem itens não pode ser selecionada. Adicione ao menos um item." : null);
+      const falha = await conflito(
+        a,
+        manutencaoId,
+        r.error,
+        selecionar
+          ? { cotacaoId, mensagem: "Uma cotação sem itens não pode ser selecionada. Adicione ao menos um item.", confirma: (c) => c.itens.length === 0 }
+          : null,
+      );
       refresh();
       return falha;
     }
@@ -154,12 +176,11 @@ export async function excluirItemAction(manutencaoId: string, cotacaoId: string,
   const r = await excluirItem(a, manutencaoId, cotacaoId, itemId);
   if (!r.ok) {
     if (r.error.kind === "conflict") {
-      const falha = await conflito(
-        a,
-        manutencaoId,
-        r.error,
-        "Este é o último item de uma cotação selecionada e não pode ser excluído. Desmarque a cotação antes, se quiser removê-lo.",
-      );
+      const falha = await conflito(a, manutencaoId, r.error, {
+        cotacaoId,
+        mensagem: "Este é o último item de uma cotação selecionada e não pode ser excluído. Desmarque a cotação antes, se quiser removê-lo.",
+        confirma: (c) => c.selecionada && c.itens.length === 1 && c.itens[0].id === itemId.toLowerCase(),
+      });
       refresh();
       return falha;
     }

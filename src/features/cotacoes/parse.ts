@@ -59,17 +59,30 @@ function item(v: JsonValue): CotacaoItem {
   };
 }
 
-function cotacao(v: JsonValue, familiaId: string, manutencaoId: string): Cotacao {
+/** Checagens extras de uma resposta sobre um item específico. */
+export type EsperadoItem = { id: string; presente: boolean };
+
+function cotacao(v: JsonValue, familiaId: string, manutencaoId: string, cotacaoId: string | null, esperadoItem: EsperadoItem | null): Cotacao {
   const o = asObject(v);
   const fid = readUuid(o, "familiaId");
   if (fid !== familiaId.toLowerCase()) throw new DtoError("cotação de outra família");
+  const base = resumo(o, manutencaoId);
+  // A resposta precisa ser da cotação pedida: outra cotação (mesmo da mesma
+  // manutenção) nunca é mostrada nem usada para montar links.
+  if (cotacaoId !== null && base.id !== cotacaoId.toLowerCase()) throw new DtoError("resposta de outra cotação");
+  const itens = asArray(o.itens).map(item);
+  if (new Set(itens.map((i) => i.id)).size !== itens.length) throw new DtoError("itens com id repetido");
+  if (esperadoItem !== null) {
+    const achou = itens.some((i) => i.id === esperadoItem.id.toLowerCase());
+    if (achou !== esperadoItem.presente) throw new DtoError(esperadoItem.presente ? "item alterado ausente" : "item excluído ainda presente");
+  }
   return {
-    ...resumo(o, manutencaoId),
+    ...base,
     familiaId: fid,
     observacao: readOptionalString(o, "observacao"),
     criadoEm: readOptionalInstant(o, "criadoEm"),
     atualizadoEm: readOptionalInstant(o, "atualizadoEm"),
-    itens: asArray(o.itens).map(item),
+    itens,
   };
 }
 
@@ -90,8 +103,17 @@ function fornecedor(v: JsonValue, familiaId: string): Fornecedor {
 /** Retornam `null` quando a resposta sai do contrato. */
 export const parseCotacoes = (v: JsonValue | undefined, manutencaoId: string) =>
   safeParse(() => asArray(v).map((x) => resumo(asObject(x), manutencaoId)));
-export const parseCotacao = (v: JsonValue | undefined, familiaId: string, manutencaoId: string) =>
-  safeParse(() => cotacao(v ?? null, familiaId, manutencaoId));
+/**
+ * `cotacaoId` (quando a requisição foi sobre uma cotação específica) exige
+ * que a resposta traga o mesmo id. `null` só no cadastro, em que o id é novo.
+ */
+export const parseCotacao = (
+  v: JsonValue | undefined,
+  familiaId: string,
+  manutencaoId: string,
+  cotacaoId: string | null = null,
+  esperadoItem: EsperadoItem | null = null,
+) => safeParse(() => cotacao(v ?? null, familiaId, manutencaoId, cotacaoId, esperadoItem));
 export const parseFornecedores = (v: JsonValue | undefined, familiaId: string) =>
   safeParse(() => asArray(v).map((x) => fornecedor(x, familiaId)));
 export const parseFornecedor = (v: JsonValue | undefined, familiaId: string) => safeParse(() => fornecedor(v ?? null, familiaId));
